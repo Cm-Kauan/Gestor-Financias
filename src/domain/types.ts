@@ -29,6 +29,21 @@ export interface Category {
 
 export type TransactionType = 'receita' | 'despesa' | 'transferencia';
 export type DataSource = 'manual' | 'demo';
+
+export interface CreditCard {
+  id: string;
+  name: string;
+  /** Dia em que a fatura fecha (1–31; em meses curtos, o último dia). */
+  closingDay: number;
+  /** Dia do vencimento (1–31). Se for menor ou igual ao fechamento, vence no mês seguinte. */
+  dueDay: number;
+  /** Limite informado por você, em centavos. Opcional. */
+  limitMinor?: number;
+  /** Conta sugerida para pagar a fatura. */
+  payFromAccountId?: string;
+  source: DataSource;
+  archivedAt?: string;
+}
 export type TransactionSource = DataSource;
 export type TransactionStatus = 'confirmado' | 'em_revisao';
 
@@ -40,10 +55,21 @@ export interface Transaction {
   currency: Currency;
   occurredAt: IsoDate;
   description: string;
-  /** Conta de origem (despesa/transferência) ou destino (receita). */
-  accountId: string;
+  /** Conta de origem (despesa/transferência) ou destino (receita). Ausente em compras no cartão. */
+  accountId?: string;
+  /** Compra no cartão de crédito: a despesa é a compra; a conta só muda quando a fatura é paga. */
+  cardId?: string;
+  /** Fatura (mês de fechamento, AAAA-MM) da compra no cartão ou do pagamento. */
+  statementMonth?: YearMonth;
+  /** Parcelas da mesma compra compartilham o purchaseId. */
+  purchaseId?: string;
+  /** 1 = primeira parcela. */
+  installmentIndex?: number;
+  installmentCount?: number;
   /** Só em transferências: conta que recebe. */
   toAccountId?: string;
+  /** Pagamento de fatura: transferência da conta para o cartão. */
+  toCardId?: string;
   /** Receitas e despesas têm categoria; transferências não. */
   categoryId?: string;
   source: TransactionSource;
@@ -64,7 +90,9 @@ export interface Recurrence {
   type: TransactionType;
   amountMinor: number;
   description: string;
-  accountId: string;
+  accountId?: string;
+  /** Assinaturas cobradas no cartão. */
+  cardId?: string;
   toAccountId?: string;
   categoryId?: string;
   /** 1–31. Em meses mais curtos, usa o último dia do mês. */
@@ -83,4 +111,5 @@ export interface FinanceData {
   categories: Category[];
   transactions: Transaction[];
   recurrences: Recurrence[];
+  cards: CreditCard[];
 }

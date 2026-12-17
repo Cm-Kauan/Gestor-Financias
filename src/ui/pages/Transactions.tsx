@@ -3,7 +3,7 @@ import { formatDate, formatMonth, todayIso } from '../../domain/dates';
 import { sortByDateDesc, summarizeMonth } from '../../domain/ledger';
 import { pendingOccurrences, type Occurrence } from '../../domain/recurrence';
 import type { Transaction, TransactionType, YearMonth } from '../../domain/types';
-import type { Finance } from '../../data/useFinance';
+import { draftForEdit, type Finance } from '../../data/useFinance';
 import { Amount, Signed } from '../components/Amount';
 import { DueList } from '../components/DueList';
 import { MonthPicker } from '../components/MonthPicker';
@@ -35,6 +35,11 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
 
   const catName = (id?: string) => data.categories.find((c) => c.id === id)?.name ?? 'Sem categoria';
   const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? 'Conta removida';
+  const cardName = (id?: string) => data.cards.find((c) => c.id === id)?.name ?? 'Cartão removido';
+  const where = (t: Transaction) =>
+    t.type === 'transferencia'
+      ? `${accName(t.accountId)} → ${t.toCardId ? cardName(t.toCardId) : accName(t.toAccountId)}`
+      : `${catName(t.categoryId)} · ${t.cardId ? cardName(t.cardId) : accName(t.accountId)}`;
   const recName = (id?: string) => data.recurrences.find((r) => r.id === id) !== undefined;
 
   const pending = useMemo(
@@ -65,13 +70,15 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
   const hasFilters = Boolean(typeFilter || catFilter || query);
 
   function remove(t: Transaction) {
-    finance.removeTransaction(t.id);
+    const removed = finance.removeTransaction(t.id);
     toast({
-      text: t.recurrenceId && recName(t.recurrenceId)
-        ? `“${t.description}” excluído. Ele volta para “A confirmar”.`
-        : `“${t.description}” excluído.`,
+      text: removed.length > 1
+        ? `Compra “${t.description}” excluída (${removed.length} parcelas).`
+        : t.recurrenceId && recName(t.recurrenceId)
+          ? `“${t.description}” excluído. Ele volta para “A confirmar”.`
+          : `“${t.description}” excluído.`,
       actionLabel: 'Desfazer',
-      onAction: () => finance.restoreTransaction(t),
+      onAction: () => finance.restoreTransactions(removed),
     });
   }
 
@@ -117,8 +124,10 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
           data={data}
           title="Editar lançamento"
           submitLabel="Salvar alterações"
-          initial={mode.tx}
-          note={mode.tx.recurrenceId && recName(mode.tx.recurrenceId) ? 'Este lançamento veio de uma recorrência. A alteração vale só para ele.' : undefined}
+          initial={draftForEdit(data, mode.tx)}
+          note={mode.tx.purchaseId
+            ? `Compra parcelada em ${mode.tx.installmentCount}×: a alteração refaz todas as parcelas.`
+            : mode.tx.recurrenceId && recName(mode.tx.recurrenceId) ? 'Este lançamento veio de uma recorrência. A alteração vale só para ele.' : undefined}
           onCancel={() => setMode({ kind: 'closed' })}
           onSubmit={(draft) => {
             finance.updateTransaction(mode.tx.id, draft);
@@ -134,6 +143,7 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
           title={`Confirmar “${mode.occ.recurrence.description}”`}
           submitLabel="Confirmar lançamento"
           lockType
+          allowInstallments={false}
           note="Ajuste o que mudou neste mês. A recorrência continua com o valor original."
           initial={{ ...mode.occ.recurrence, occurredAt: mode.occ.date }}
           onCancel={() => setMode({ kind: 'closed' })}
@@ -214,7 +224,9 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
                       <div className="desc">{t.description}</div>
                       <div className="meta">
                         <TypePill type={t.type} />
-                        <span>{t.type === 'transferencia' ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : `${catName(t.categoryId)} · ${accName(t.accountId)}`}</span>
+                        <span>{where(t)}</span>
+                        {t.installmentCount && <span className="pill">Parcela {t.installmentIndex}/{t.installmentCount}</span>}
+                        {t.toCardId && <span className="pill transferencia">Pagamento de fatura</span>}
                         {t.recurrenceId && <span className="pill">↻ Recorrente</span>}
                         {t.source === 'demo' && <span className="pill demo">Exemplo</span>}
                         {t.status === 'em_revisao' && <span className="pill">Em revisão</span>}
@@ -223,8 +235,12 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
                     <div className="side">
                       <Amount minor={t.amountMinor} type={t.type} />
                       <div className="actions">
-                        <button type="button" className="btn-ghost btn-sm" onClick={() => setMode({ kind: 'edit', tx: t })}
-                          aria-label={`Editar ${t.description}`}>Editar</button>
+                        {t.toCardId ? (
+                          <a className="btn btn-ghost btn-sm" href="#/cartoes" aria-label={`Ver ${t.description} em Cartões`}>Ver</a>
+                        ) : (
+                          <button type="button" className="btn-ghost btn-sm" onClick={() => setMode({ kind: 'edit', tx: t })}
+                            aria-label={`Editar ${t.description}`}>Editar</button>
+                        )}
                         <button type="button" className="btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => remove(t)}
                           aria-label={`Excluir ${t.description}`}>Excluir</button>
                       </div>

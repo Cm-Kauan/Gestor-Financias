@@ -33,6 +33,19 @@ O computador e o celular precisam estar **na mesma rede Wi-Fi**.
 
 Assim você vê no aparelho de verdade cada mudança na hora. Limitações: pelo Wi-Fi o endereço é `http`, então "Adicionar à Tela de Início" como app e o modo offline só funcionam quando o app for publicado com `https`. Os dados do celular ficam separados dos do computador (use exportar/restaurar cópia para levar de um para o outro).
 
+### Testar no Mac (Simulador de iPhone)
+
+No Mac dá para usar o **Simulador de iPhone** que vem com o Xcode: ele simula um iPhone na tela, com o Safari do iOS. É muito próximo do aparelho, mas não idêntico (toque, desempenho); confira no iPhone real antes de dar como certo.
+
+1. Instale o **Xcode** pela App Store (é grande, vários GB) e abra uma vez para concluir a instalação.
+2. Abra o Simulador: Xcode → menu *Xcode* → *Open Developer Tool* → *Simulator*. Em *File → Open Simulator*, escolha um iPhone.
+3. Escolha **uma** forma de abrir o app:
+   - **Rodando no Windows:** `npm run dev:celular` no PC; no Safari do Simulador, abra o endereço `Network` (ex.: `http://192.168.15.63:5173`). Mac e PC precisam estar na mesma rede.
+   - **Rodando no próprio Mac:** instale o Node.js 20+ ([nodejs.org](https://nodejs.org)), clone o repositório (se ele estiver privado, o Mac vai pedir login no GitHub), rode `npm install` e `npm run dev`; no Safari do Simulador, abra `http://localhost:5173`.
+4. Para testar **instalar na tela de início e o modo offline**, rode no Mac `npm run build` e `npm run preview`, abra `http://localhost:4173` no Safari do Simulador e use *Compartilhar → Adicionar à Tela de Início*. Funciona porque `localhost` conta como endereço seguro.
+
+No Safari do próprio Mac também dá para ver em tamanho de iPhone: *Safari → Ajustes → Avançado → Mostrar recursos para desenvolvedores*, depois *Desenvolvedor → Entrar no Modo de Design Responsivo*.
+
 Para simular só o tamanho da tela no computador: no Chrome, `F12` → ícone de celular (`Ctrl+Shift+M`) → escolha um iPhone.
 
 Na primeira abertura o app carrega **dados fictícios** de exemplo. Remova em *Configurações → Remover dados de exemplo*.
@@ -53,7 +66,7 @@ docs/          Planejamento, requisitos, decisões e progresso.
 
 ## Estado atual
 
-Fases 2 e 3 concluídas: app navegável com todas as áreas; **Entradas e saídas** com lançamentos, categorias, transferências e **recorrências** (aluguel, salário, assinaturas, sempre com confirmação); **contas** com saldo inicial; despesas do mês por categoria; **exportar e restaurar** cópia dos dados. Cartões, investimentos, imagens, relatórios e gráficos aparecem no menu como "em breve". Detalhes em [docs/PROGRESSO.md](docs/PROGRESSO.md).
+Fases 2, 3 e 4 concluídas: **Entradas e saídas** com lançamentos, categorias, transferências e **recorrências** (sempre com confirmação); **contas** com saldo inicial; **cartões de crédito** com faturas, parcelas, limite e pagamento (a compra é a despesa; o pagamento não conta de novo); despesas do mês por categoria; **exportar e restaurar** cópia dos dados. Investimentos, imagens, relatórios e gráficos aparecem no menu como "em breve". Detalhes em [docs/PROGRESSO.md](docs/PROGRESSO.md).
 
 ## Documentos do projeto
 

@@ -45,3 +45,29 @@ export function formatDate(date: IsoDate): string {
   const [y, m, d] = date.split('-');
   return `${d}/${m}/${y}`;
 }
+
+/** Dia do mês, ajustado ao último dia quando o mês é mais curto (31 -> 30, 28 ou 29). */
+export function dayInMonth(ym: YearMonth, day: number): IsoDate {
+  const d = Math.min(Math.max(1, Math.trunc(day)), daysInMonth(ym));
+  return `${ym}-${pad(d)}`;
+}
+
+/** Soma dias a uma data (calendário puro, sem fuso). */
+export function addDays(date: IsoDate, delta: number): IsoDate {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const t = new Date(Date.UTC(y, m - 1, d + delta));
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
+/** Soma meses mantendo o dia, ajustado ao fim do mês: 31/01 + 1 mês = 28/02 (ou 29). */
+export function addMonthsClamped(date: IsoDate, months: number): IsoDate {
+  return dayInMonth(shiftMonth(monthOf(date), months), Number(date.slice(8, 10)));
+}
+
+const shortMonths = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** "2027-01" -> "jan/2027" */
+export function formatMonthShort(ym: YearMonth): string {
+  const [y, m] = ym.split('-').map(Number) as [number, number];
+  return `${shortMonths[m - 1]}/${y}`;
+}

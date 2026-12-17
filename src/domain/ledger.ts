@@ -13,7 +13,10 @@ export interface MonthSummary {
   expenseMinor: number;
   /** Entradas menos saídas. Transferências não entram. */
   resultMinor: number;
+  /** Transferências entre contas próprias. */
   transferMinor: number;
+  /** Pagamentos de fatura (saem da conta, mas a despesa já foi contada na compra). */
+  cardPaymentMinor: number;
   expenseByCategory: CategoryTotal[];
   incomeByCategory: CategoryTotal[];
   /** Lançamentos em revisão: não entram nos totais. */
@@ -52,7 +55,8 @@ export function summarizeMonth(all: Transaction[], month: YearMonth): MonthSumma
     incomeMinor,
     expenseMinor,
     resultMinor: incomeMinor - expenseMinor,
-    transferMinor: sum(of('transferencia')),
+    transferMinor: sum(of('transferencia').filter((t) => !t.toCardId)),
+    cardPaymentMinor: sum(of('transferencia').filter((t) => t.toCardId)),
     expenseByCategory: groupByCategory(expense),
     incomeByCategory: groupByCategory(income),
     pendingCount: inMonth.length - confirmed.length,

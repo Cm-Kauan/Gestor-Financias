@@ -22,9 +22,10 @@ export function DueList({
   const where = (o: Occurrence) => {
     const r = o.recurrence;
     const acc = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? 'conta removida';
-    return r.type === 'transferencia'
-      ? `${acc(r.accountId)} → ${acc(r.toAccountId)}`
-      : data.categories.find((c) => c.id === r.categoryId)?.name ?? 'Sem categoria';
+    if (r.type === 'transferencia') return `${acc(r.accountId)} → ${acc(r.toAccountId)}`;
+    const cat = data.categories.find((c) => c.id === r.categoryId)?.name ?? 'Sem categoria';
+    const card = r.cardId ? data.cards.find((c) => c.id === r.cardId)?.name : undefined;
+    return card ? `${cat} · ${card}` : cat;
   };
   return (
     <ul className="due-list">

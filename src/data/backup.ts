@@ -44,8 +44,8 @@ export function parseBackup(text: string): BackupResult {
   }
 
   const fail = (msg: string): BackupResult => ({ ok: false, error: `Arquivo inconsistente: ${msg}` });
-  if (![data.accounts, data.categories, data.transactions, data.recurrences].every(Array.isArray)) {
-    return fail('faltam listas de contas, categorias, lançamentos ou recorrências.');
+  if (![data.accounts, data.categories, data.transactions, data.recurrences, data.cards].every(Array.isArray)) {
+    return fail('faltam listas de contas, categorias, lançamentos, recorrências ou cartões.');
   }
   if (data.accounts.length === 0) return fail('nenhuma conta.');
 
@@ -64,6 +64,14 @@ export function parseBackup(text: string): BackupResult {
     categoryIds.add(c.id);
   }
 
+  const cardIds = new Set<string>();
+  for (const c of data.cards) {
+    if (!isObj(c) || !isStr(c.id) || !isStr(c.name) || !Number.isInteger(c.closingDay) || !Number.isInteger(c.dueDay)) {
+      return fail('um cartão está incompleto.');
+    }
+    cardIds.add(c.id);
+  }
+
   const seen = new Set<string>();
   for (const [i, t] of data.transactions.entries()) {
     const where = `lançamento ${i + 1}`;
@@ -72,14 +80,19 @@ export function parseBackup(text: string): BackupResult {
     if (!types.has(t.type)) return fail(`${where} com tipo desconhecido.`);
     if (!Number.isSafeInteger(t.amountMinor) || t.amountMinor <= 0) return fail(`${where} com valor inválido.`);
     if (!isValidIsoDate(t.occurredAt)) return fail(`${where} com data inválida.`);
-    if (!accountIds.has(t.accountId)) return fail(`${where} aponta para uma conta que não existe.`);
-    if (t.type === 'transferencia' && !accountIds.has(t.toAccountId ?? '')) return fail(`${where} sem conta de destino.`);
+    if (t.cardId !== undefined) {
+      if (!cardIds.has(t.cardId) || !/^\d{4}-\d{2}$/.test(t.statementMonth ?? '')) return fail(`${where} aponta para um cartão ou fatura inválidos.`);
+    } else if (!accountIds.has(t.accountId ?? '')) return fail(`${where} aponta para uma conta que não existe.`);
+    if (t.type === 'transferencia') {
+      const okDest = t.toCardId !== undefined ? cardIds.has(t.toCardId) : accountIds.has(t.toAccountId ?? '');
+      if (!okDest) return fail(`${where} sem destino válido.`);
+    }
     if (t.categoryId !== undefined && !categoryIds.has(t.categoryId)) return fail(`${where} aponta para uma categoria que não existe.`);
   }
 
   for (const r of data.recurrences) {
     if (!isObj(r) || !isStr(r.id) || !types.has(r.type) || !Number.isSafeInteger(r.amountMinor) || r.amountMinor <= 0
-      || !accountIds.has(r.accountId) || !Array.isArray(r.skippedMonths)) {
+      || !(r.cardId !== undefined ? cardIds.has(r.cardId) : accountIds.has(r.accountId ?? '')) || !Array.isArray(r.skippedMonths)) {
       return fail('uma recorrência está incompleta.');
     }
   }

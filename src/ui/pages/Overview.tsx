@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
-import { formatDate } from '../../domain/dates';
+import { openStatementMonth, statementFor, statementToPay } from '../../domain/cards';
+import { formatDate, formatMonthShort, todayIso } from '../../domain/dates';
 import { accountBalances, sortByDateDesc, summarizeMonth } from '../../domain/ledger';
 import type { YearMonth } from '../../domain/types';
 import type { Finance } from '../../data/useFinance';
 import { Amount, Signed } from '../components/Amount';
+import { formatMinor } from '../../domain/money';
 import { CategoryBars } from '../components/CategoryBars';
 import { MonthPicker } from '../components/MonthPicker';
 
@@ -19,6 +21,7 @@ export function Overview({ finance, month, setMonth }: { finance: Finance; month
   );
   const catName = (id?: string) => data.categories.find((c) => c.id === id)?.name;
   const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name;
+  const cardName = (id?: string) => data.cards.find((c) => c.id === id)?.name ?? 'cartão removido';
   const totalBalance = [...balances.values()].reduce((a, v) => a + v, 0);
 
   return (
@@ -91,12 +94,50 @@ export function Overview({ finance, month, setMonth }: { finance: Finance; month
                 </div>
               ))}
             </dl>
+            {s.cardPaymentMinor > 0 && (
+              <p className="small muted" style={{ marginTop: 10 }}>
+                <Amount minor={s.cardPaymentMinor} /> em pagamentos de fatura neste mês (não contam como saída: as compras já contaram).
+              </p>
+            )}
             {s.transferMinor > 0 && (
               <p className="small muted" style={{ marginTop: 10 }}>
                 <Amount minor={s.transferMinor} /> transferidos entre contas neste mês (não contam como saída).
               </p>
             )}
           </section>
+
+          {data.cards.some((c) => !c.archivedAt) && (
+            <section className="card" aria-labelledby="ov-cards">
+              <header>
+                <h2 id="ov-cards">Cartões</h2>
+                <a className="small" href="#/cartoes">Ver faturas</a>
+              </header>
+              <ul className="due-list">
+                {data.cards.filter((c) => !c.archivedAt).map((c) => {
+                  const today = todayIso();
+                  const open = statementFor(c, openStatementMonth(c, today), data.transactions, today);
+                  const pay = statementToPay(c, data.transactions, today);
+                  return (
+                    <li key={c.id} className="due-item" style={{ gridTemplateColumns: '1fr auto' }}>
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{c.name}</div>
+                        <div className="small muted">Fatura atual ({formatMonthShort(open.cycle.month)}, fecha {formatDate(open.cycle.closingDate)})</div>
+                        {pay ? (
+                          <div className="small" style={{ color: pay.status === 'vencida' ? 'var(--danger)' : 'var(--warning)' }}>
+                            <span aria-hidden="true">{pay.status === 'vencida' ? '⚠ ' : '● '}</span>
+                            A pagar: <span className="num">{formatMinor(pay.remainingMinor)}</span> — {pay.status === 'vencida' ? 'venceu' : 'vence'} {formatDate(pay.cycle.dueDate)}
+                          </div>
+                        ) : (
+                          <div className="small" style={{ color: 'var(--success)' }}><span aria-hidden="true">✓ </span>Nenhuma fatura fechada a pagar</div>
+                        )}
+                      </div>
+                      <Amount minor={open.totalMinor} />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <section className="card" aria-labelledby="ov-recent">
             <header>
@@ -113,7 +154,7 @@ export function Overview({ finance, month, setMonth }: { finance: Finance; month
                       <div className="desc">{t.description}</div>
                       <div className="meta">
                         <span>{formatDate(t.occurredAt)}</span>·
-                        <span>{t.type === 'transferencia' ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : catName(t.categoryId)}</span>
+                        <span>{t.type === 'transferencia' ? `${accName(t.accountId)} → ${t.toCardId ? cardName(t.toCardId) : accName(t.toAccountId)}` : t.cardId ? `${catName(t.categoryId)} · ${cardName(t.cardId)}` : catName(t.categoryId)}</span>
                       </div>
                     </div>
                     <div className="side"><Amount minor={t.amountMinor} type={t.type} /></div>

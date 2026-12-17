@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysInMonth, formatMonth, isValidIsoDate, shiftMonth, todayIso } from './dates';
+import { addDays, addMonthsClamped, dayInMonth, daysInMonth, formatMonth, formatMonthShort, isValidIsoDate, shiftMonth, todayIso } from './dates';
 
 describe('datas', () => {
   it('desloca meses atravessando o ano', () => {
@@ -22,5 +22,26 @@ describe('datas', () => {
   });
   it('escreve o mês por extenso', () => {
     expect(formatMonth('2026-03')).toBe('março de 2026');
+  });
+});
+
+describe('datas para cartões', () => {
+  it('ajusta o dia ao mês', () => {
+    expect(dayInMonth('2026-02', 31)).toBe('2026-02-28');
+    expect(dayInMonth('2024-02', 30)).toBe('2024-02-29');
+    expect(dayInMonth('2026-03', 3)).toBe('2026-03-03');
+  });
+  it('soma dias atravessando mês e ano', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+    expect(addDays('2024-03-01', -1)).toBe('2024-02-29');
+  });
+  it('soma meses sem pular para o mês seguinte', () => {
+    expect(addMonthsClamped('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonthsClamped('2026-01-31', 2)).toBe('2026-03-31');
+    expect(addMonthsClamped('2026-11-15', 3)).toBe('2027-02-15');
+  });
+  it('mês abreviado', () => {
+    expect(formatMonthShort('2027-01')).toBe('jan/2027');
   });
 });

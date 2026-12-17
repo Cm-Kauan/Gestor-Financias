@@ -1,5 +1,6 @@
+import { cycleFor, planInstallments, statementFor, statementMonthForDate } from '../domain/cards';
 import { daysInMonth, monthOf, shiftMonth, todayIso } from '../domain/dates';
-import type { Account, Category, FinanceData, Recurrence, Transaction } from '../domain/types';
+import type { Account, Category, CreditCard, FinanceData, Recurrence, Transaction } from '../domain/types';
 
 export const defaultAccounts: Account[] = [
   { id: 'acc-corrente', name: 'Conta corrente', kind: 'corrente', currency: 'BRL', openingBalanceMinor: 0 },
@@ -24,9 +25,20 @@ export const defaultCategories: Category[] = [
 
 /** Dados vazios: só contas e categorias padrão. */
 export function emptyData(): FinanceData {
-  return { accounts: defaultAccounts, categories: defaultCategories, transactions: [], recurrences: [] };
+  return { accounts: defaultAccounts, categories: defaultCategories, transactions: [], recurrences: [], cards: [] };
 }
 
+const DEMO_CARD: CreditCard = {
+  id: 'demo-card',
+  name: 'Cartão (exemplo)',
+  closingDay: 3,
+  dueDay: 10,
+  limitMinor: 600000,
+  payFromAccountId: 'acc-corrente',
+  source: 'demo',
+};
+
+/** acc: conta; 'card' = no cartão de exemplo. */
 type Row = [day: number, type: Transaction['type'], reais: number, desc: string, cat?: string, acc?: string, to?: string, rec?: string];
 
 // Valores FICTÍCIOS, só para demonstrar o app.
@@ -36,15 +48,15 @@ const monthTemplate: Row[] = [
   [7, 'despesa', 1350, 'Aluguel', 'cat-moradia', undefined, undefined, 'demo-rec-aluguel'],
   [8, 'despesa', 189.9, 'Conta de luz e internet', 'cat-moradia'],
   [9, 'despesa', 412.37, 'Compra do mês', 'cat-mercado'],
-  [11, 'despesa', 55.9, 'Streaming e música', 'cat-assinaturas', undefined, undefined, 'demo-rec-streaming'],
-  [12, 'despesa', 180, 'Combustível', 'cat-transporte'],
-  [14, 'despesa', 68.5, 'Almoço fora', 'cat-alimentacao'],
+  [11, 'despesa', 55.9, 'Streaming e música', 'cat-assinaturas', 'card', undefined, 'demo-rec-streaming'],
+  [12, 'despesa', 180, 'Combustível', 'cat-transporte', 'card'],
+  [14, 'despesa', 68.5, 'Almoço fora', 'cat-alimentacao', 'card'],
   [16, 'despesa', 120, 'Farmácia', 'cat-saude'],
   [17, 'transferencia', 200, 'Saque para dinheiro', undefined, 'acc-corrente', 'acc-carteira'],
   [18, 'receita', 350, 'Freela (exemplo)', 'cat-extra'],
   [19, 'despesa', 96.4, 'Feira', 'cat-mercado', 'acc-carteira'],
-  [21, 'despesa', 150, 'Cinema e jantar', 'cat-lazer'],
-  [23, 'despesa', 42.6, 'Aplicativo de transporte', 'cat-transporte'],
+  [21, 'despesa', 150, 'Cinema e jantar', 'cat-lazer', 'card'],
+  [23, 'despesa', 42.6, 'Aplicativo de transporte', 'cat-transporte', 'card'],
   [25, 'despesa', 230, 'Curso online', 'cat-educacao'],
   [27, 'despesa', 138.15, 'Reposição mercado', 'cat-mercado'],
   [28, 'receita', 12.84, 'Rendimento poupança', 'cat-rendimentos', 'acc-poupanca'],
@@ -52,13 +64,15 @@ const monthTemplate: Row[] = [
 
 const MONTHS = 3;
 
-/** Três meses de dados fictícios terminando hoje (não cria lançamentos no futuro). */
+/** Três meses de dados fictícios terminando hoje (não cria lançamentos no futuro, exceto parcelas já compradas). */
 export function demoData(now: Date = new Date()): FinanceData {
   const today = todayIso(now);
   const current = monthOf(today);
   const start = shiftMonth(current, -(MONTHS - 1));
   const stamp = now.toISOString();
   const transactions: Transaction[] = [];
+  const base = { currency: 'BRL' as const, source: 'demo' as const, status: 'confirmado' as const, createdAt: stamp, updatedAt: stamp };
+
   for (let back = MONTHS - 1; back >= 0; back--) {
     const ym = shiftMonth(current, -back);
     // Pequena variação por mês para os gráficos não ficarem idênticos.
@@ -67,22 +81,61 @@ export function demoData(now: Date = new Date()): FinanceData {
       const date = `${ym}-${String(Math.min(day, daysInMonth(ym))).padStart(2, '0')}`;
       if (date > today) continue;
       const varies = type === 'despesa' && !rec && cat !== 'cat-moradia';
+      const onCard = acc === 'card';
       transactions.push({
+        ...base,
         id: `demo-${ym}-${day}-${transactions.length}`,
         type,
         amountMinor: Math.round(reais * 100 * (varies ? factor : 1)),
-        currency: 'BRL',
         occurredAt: date,
         description: desc,
-        accountId: acc ?? 'acc-corrente',
+        accountId: onCard ? undefined : acc ?? 'acc-corrente',
+        cardId: onCard ? DEMO_CARD.id : undefined,
+        statementMonth: onCard ? statementMonthForDate(DEMO_CARD, date) : undefined,
         toAccountId: to,
         categoryId: cat,
-        source: 'demo',
-        status: 'confirmado',
         recurrenceId: rec,
         recurrenceMonth: rec ? ym : undefined,
-        createdAt: stamp,
-        updatedAt: stamp,
+      });
+    }
+  }
+
+  // Compra parcelada: notebook em 10x, no primeiro mês do exemplo.
+  const notebookDate = `${start}-20`;
+  if (notebookDate <= today) {
+    for (const p of planInstallments(DEMO_CARD, 360000, notebookDate, 10)) {
+      transactions.push({
+        ...base,
+        id: `demo-notebook-${p.index}`,
+        type: 'despesa',
+        amountMinor: p.amountMinor,
+        occurredAt: p.occurredAt,
+        description: 'Notebook (exemplo)',
+        cardId: DEMO_CARD.id,
+        statementMonth: p.statementMonth,
+        categoryId: 'cat-educacao',
+        purchaseId: 'demo-notebook',
+        installmentIndex: p.index,
+        installmentCount: p.count,
+      });
+    }
+  }
+
+  // Faturas já vencidas aparecem pagas no vencimento, a partir da conta corrente.
+  for (let m = start; m <= shiftMonth(current, 1); m = shiftMonth(m, 1)) {
+    const s = statementFor(DEMO_CARD, m, transactions, today);
+    const due = cycleFor(DEMO_CARD, m).dueDate;
+    if (s.totalMinor > 0 && due <= today) {
+      transactions.push({
+        ...base,
+        id: `demo-pay-${m}`,
+        type: 'transferencia',
+        amountMinor: s.totalMinor,
+        occurredAt: due,
+        description: `Pagamento fatura ${DEMO_CARD.name}`,
+        accountId: 'acc-corrente',
+        toCardId: DEMO_CARD.id,
+        statementMonth: m,
       });
     }
   }
@@ -94,7 +147,8 @@ export function demoData(now: Date = new Date()): FinanceData {
       type,
       amountMinor: Math.round(reais * 100),
       description: desc,
-      accountId: acc ?? 'acc-corrente',
+      accountId: acc === 'card' ? undefined : acc ?? 'acc-corrente',
+      cardId: acc === 'card' ? DEMO_CARD.id : undefined,
       toAccountId: to,
       categoryId: cat,
       dayOfMonth: day,
@@ -106,6 +160,5 @@ export function demoData(now: Date = new Date()): FinanceData {
     }));
 
   // Sem saldo inicial de exemplo: ao remover os exemplos, nada fictício pode ficar para trás.
-  const accounts = defaultAccounts;
-  return { accounts, categories: defaultCategories, transactions, recurrences };
+  return { accounts: defaultAccounts, categories: defaultCategories, transactions, recurrences, cards: [DEMO_CARD] };
 }

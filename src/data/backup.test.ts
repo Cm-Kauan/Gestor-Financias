@@ -15,6 +15,7 @@ describe('migrate', () => {
     const d = migrate({ schemaVersion: 1, data: v1 });
     expect(d.accounts[0]!.openingBalanceMinor).toBe(0);
     expect(d.recurrences).toEqual([]);
+    expect(d.cards).toEqual([]);
   });
   it('recusa versão mais nova que o app', () => {
     expect(() => migrate({ schemaVersion: SCHEMA_VERSION + 1, data: {} })).toThrow(/mais nova/);
@@ -67,5 +68,19 @@ describe('parseBackup', () => {
     expect(broken((d) => { d.data.transactions[0].accountId = 'nao-existe'; }).ok).toBe(false);
     expect(broken((d) => { d.data.transactions[1].id = d.data.transactions[0].id; }).ok).toBe(false);
     expect(broken((d) => { d.data.transactions[0].occurredAt = '2026-02-30'; }).ok).toBe(false);
+  });
+});
+
+describe('dados de exemplo', () => {
+  it('faturas do cartão de exemplo batem: pagas no vencimento, parcelas somam a compra', async () => {
+    const { statementFor } = await import('../domain/cards');
+    const d = demoData(new Date(2026, 11, 16, 12, 0));
+    const card = d.cards[0]!;
+    const notebook = d.transactions.filter((t) => t.purchaseId === 'demo-notebook');
+    expect(notebook).toHaveLength(10);
+    expect(notebook.reduce((a, t) => a + t.amountMinor, 0)).toBe(360000);
+    // Fatura de dezembro (venceu dia 10) está paga; a de janeiro está aberta.
+    expect(statementFor(card, '2026-12', d.transactions, '2026-12-16').status).toBe('paga');
+    expect(statementFor(card, '2027-01', d.transactions, '2026-12-16').status).toBe('aberta');
   });
 });

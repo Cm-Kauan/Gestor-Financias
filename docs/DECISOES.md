@@ -41,3 +41,15 @@ Cada decisão de arquitetura, dados, integração ou automação fica registrada
 - **Data:** 2026-12-16
 - **Decisão:** esquema de dados v2 (saldo inicial por conta e lista de recorrências), com migração automática da v1. Restaurar uma cópia **substitui** todos os dados, depois de validar o arquivo inteiro e mostrar uma prévia com contagens; não existe mesclagem.
 - **Motivo:** mesclar cópias exige resolver conflitos e duplicatas (assunto da Fase 7, importação). Substituir é previsível. Um arquivo inconsistente é recusado por inteiro, para nunca importar pela metade.
+
+## D-007 — Regras do cartão de crédito
+
+- **Data:** 2026-12-16
+- **Fatura:** identificada pelo mês em que **fecha**. Compra **antes** do dia de fechamento entra na fatura do mês; **no dia do fechamento ou depois**, na seguinte ("melhor dia de compra"). Dia 29–31 vira o último dia em meses curtos. Vencimento depois do fechamento = mesmo mês; antes ou igual = mês seguinte.
+- **Despesa:** a **compra** é a despesa, contada na data da compra. Em compra parcelada, cada parcela conta no mês da compra + N meses (competência por parcela) e cai na fatura seguinte à anterior. Divisão em centavos; a sobra fica na 1ª parcela, e a soma é sempre o valor total.
+- **Pagamento da fatura:** transferência da conta para o cartão (`toCardId` + `statementMonth`). Tira o dinheiro da conta, mas **não é despesa** — nunca conta a compra duas vezes. Pagamento parcial é permitido; pagar mais do que falta é recusado.
+- **Conta bancária:** compra no cartão não mexe em saldo de conta; só o pagamento mexe.
+- **Limite:** informado pelo usuário. Usado = todas as compras (inclusive parcelas futuras) − todos os pagamentos.
+- **Edição:** uma compra parcelada é editada e excluída como um todo (todas as parcelas, com desfazer). Mudar o dia de fechamento de um cartão não move compras antigas: cada parcela guarda a fatura em que caiu.
+- **Esquema:** v3 (lista `cards`); migração automática da v2.
+- **Fora do escopo por enquanto:** estorno/crédito na fatura, anuidade e juros/rotativo, compras em outra moeda (IOF), cartões adicionais.
