@@ -4,6 +4,17 @@
 Fase atual: 4 — Cartões (concluída nesta sessão)  
 Estado: app web instalável com lançamentos, contas, recorrências, cartões e faturas, sobre dados fictícios.
 
+## ▶ Para retomar (parada em 2026-12-16)
+
+1. Abrir a pasta `Documents\projects\controle_financia` e rodar `npm install` (só se mudou de computador) e `npm run dev`.
+2. Responder às duas perguntas que travam a **Fase 5 — Investimentos**:
+   - Ações, FIIs e CDI serão cadastrados **manualmente** ou com **cotação automática**?
+   - Se automático: aceita que o app consulte um serviço de cotações na internet? (Hoje nenhum dado sai do aparelho.)
+3. Pendências suas fora do código: deixar o repositório **privado** no GitHub (Settings → Danger Zone → Change visibility) e, se quiser, testar no Mac pelo Simulador (passo a passo no README).
+4. Opcional para a Fase 4: decidir se estorno/crédito na fatura, anuidade e compras internacionais entram agora.
+
+Último commit desta etapa: fase 4 (cartões). Testes: 91 passando; build sem erros.
+
 ## Concluído
 
 ### Sessão 3 (2026-12-16) — Fase 4: Cartões
