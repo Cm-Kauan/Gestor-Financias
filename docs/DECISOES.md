@@ -28,3 +28,16 @@ Cada decisão de arquitetura, dados, integração ou automação fica registrada
 - **Data:** 2026-12-16
 - **Decisão:** transferências entre contas próprias movem saldo entre contas, mas não entram em entradas/saídas nem nos gráficos de categoria. Lançamentos `em_revisao` ficam fora dos totais.
 - **Motivo:** regra de domínio em `docs/ENGENHARIA_SOFTWARE.md` §2 ("transferências entre contas não devem inflar receitas/despesas"). Coberto por testes em `src/domain/ledger.test.ts`.
+
+## D-005 — Recorrências sugerem, você confirma
+
+- **Data:** 2026-12-16
+- **Decisão:** lançamentos marcados como "Repetir todo mês" viram uma recorrência. A cada mês ela aparece em **A confirmar**, com três ações: Confirmar (como está), Ajustar (muda só este mês) ou Pular. Nada é lançado automaticamente e itens a confirmar não entram nos totais.
+- **Motivo:** princípio de automação do projeto — o sistema sugere, a pessoa confirma. Valores de contas fixas variam (luz, água), e lançamento automático errado distorce os totais em silêncio.
+- **Detalhes:** dia 29–31 vira o último dia em meses mais curtos; o vínculo é `recurrenceId` + `recurrenceMonth` no lançamento; meses pulados ficam em `skippedMonths`. Pendências atrasadas aparecem na Visão geral (até 12 meses para trás). Excluir uma recorrência mantém os lançamentos já confirmados.
+
+## D-006 — Esquema v2 e restauração que substitui tudo
+
+- **Data:** 2026-12-16
+- **Decisão:** esquema de dados v2 (saldo inicial por conta e lista de recorrências), com migração automática da v1. Restaurar uma cópia **substitui** todos os dados, depois de validar o arquivo inteiro e mostrar uma prévia com contagens; não existe mesclagem.
+- **Motivo:** mesclar cópias exige resolver conflitos e duplicatas (assunto da Fase 7, importação). Substituir é previsível. Um arquivo inconsistente é recusado por inteiro, para nunca importar pela metade.

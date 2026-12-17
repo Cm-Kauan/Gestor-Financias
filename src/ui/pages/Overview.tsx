@@ -47,9 +47,16 @@ export function Overview({ finance, month, setMonth }: { finance: Finance; month
         <div className="tile">
           <p className="label">Saldo nas contas</p>
           <p className="value"><Signed minor={totalBalance} /></p>
-          <p className="hint">Soma de todos os lançamentos</p>
+          <p className="hint">Saldos iniciais + lançamentos</p>
         </div>
       </section>
+
+      {finance.due.length > 0 && (
+        <div className="banner info" role="note">
+          <span><strong>{finance.due.length} lançamento{finance.due.length === 1 ? "" : "s"} recorrente{finance.due.length === 1 ? "" : "s"} esperando confirmação.</strong> Só entram nos totais depois de confirmados.</span>
+          <a className="btn btn-primary btn-sm" href="#/lancamentos" onClick={() => setMonth(finance.due[0]!.month)}>Revisar</a>
+        </div>
+      )}
 
       {s.pendingCount > 0 && (
         <p className="banner warning" role="note">
@@ -77,9 +84,9 @@ export function Overview({ finance, month, setMonth }: { finance: Finance; month
               <span className="small muted">Saldo calculado</span>
             </header>
             <dl className="kv">
-              {data.accounts.filter((a) => !a.archivedAt).map((a) => (
+              {data.accounts.filter((a) => !a.archivedAt || (balances.get(a.id) ?? 0) !== 0).map((a) => (
                 <div key={a.id} style={{ display: 'contents' }}>
-                  <dt>{a.name}</dt>
+                  <dt>{a.name}{a.archivedAt && <span className="small muted"> (arquivada)</span>}</dt>
                   <dd><Signed minor={balances.get(a.id) ?? 0} /></dd>
                 </div>
               ))}

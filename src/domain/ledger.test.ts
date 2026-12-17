@@ -3,8 +3,8 @@ import { accountBalances, summarizeMonth } from './ledger';
 import type { Account, Transaction } from './types';
 
 const accounts: Account[] = [
-  { id: 'cc', name: 'Corrente', kind: 'corrente', currency: 'BRL' },
-  { id: 'pp', name: 'Poupança', kind: 'poupanca', currency: 'BRL' },
+  { id: 'cc', name: 'Corrente', kind: 'corrente', currency: 'BRL', openingBalanceMinor: 0 },
+  { id: 'pp', name: 'Poupança', kind: 'poupanca', currency: 'BRL', openingBalanceMinor: 0 },
 ];
 
 let n = 0;
@@ -80,5 +80,17 @@ describe('accountBalances', () => {
     expect(b.get('pp')).toBe(100000);
     const total = [...b.values()].reduce((a, v) => a + v, 0);
     expect(total).toBe(500000 - 150000 - 30000 - 20000 - 7000 - 1000);
+  });
+});
+
+describe('saldo inicial', () => {
+  it('soma o saldo inicial (inclusive negativo) aos lançamentos', () => {
+    const withOpening: Account[] = [
+      { ...accounts[0]!, openingBalanceMinor: 25000 },
+      { ...accounts[1]!, openingBalanceMinor: -5000 },
+    ];
+    const b = accountBalances(withOpening, data);
+    expect(b.get('cc')).toBe(192000 + 25000);
+    expect(b.get('pp')).toBe(100000 - 5000);
   });
 });

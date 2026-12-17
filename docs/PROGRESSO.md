@@ -1,56 +1,52 @@
 # Progresso do projeto
 
 Última atualização: 2026-12-16  
-Fase atual: 2 e 3 — Base do app + Entradas e saídas (primeiro incremento entregue)  
-Estado: app web instalável navegável, com lançamentos funcionando sobre dados fictícios.
+Fase atual: 3 — Entradas, saídas e despesas mensais (concluída nesta sessão)  
+Estado: app web instalável com lançamentos, contas, recorrências e cópia de segurança, sobre dados fictícios.
 
-## Concluído nesta sessão
+## Concluído
 
-- **Decidida a plataforma:** web app instalável (PWA) em React + TypeScript + Vite, em vez de SwiftUI (ver D-001 em `docs/DECISOES.md`).
-- **Domínio** (`src/domain`): dinheiro em centavos inteiros com leitura do formato brasileiro (`1.234,56`), datas locais com ano bissexto, totais do mês por categoria, saldo por conta e validação de lançamentos.
-- **Persistência** (`src/data`): `localStorage` com `schemaVersion` e estrutura de migrações; se a leitura falhar, o app abre vazio **sem sobrescrever** o que estava salvo.
-- **Navegação** com todas as áreas do plano: Visão geral, Entradas e saídas, Cartões, Investimentos, Imagens, Relatórios, Gráficos e Configurações. As áreas ainda não feitas mostram o que está planejado.
-- **Visão geral:** entradas, saídas, resultado do mês, saldo nas contas, saídas por categoria (barras com valor e %), saldo por conta e últimos lançamentos.
-- **Entradas e saídas:** criar, editar e excluir (com "Desfazer"); tipos saída/entrada/transferência; filtros por tipo, categoria e busca; navegação por mês; totais que respeitam os filtros.
-- **Configurações:** criar e renomear categorias; exportar cópia em JSON (RF-12); remover dados de exemplo; apagar tudo (confirmação em dois cliques).
-- **Design:** tokens de cor azul e cinza queimado; foco visível, rótulos e sinais em texto (+/−), sem depender só da cor; layout para celular e computador.
-- **PWA:** manifesto, ícone e service worker (abre offline após a primeira visita, só na versão de produção).
+### Sessão 2 (2026-12-16) — Fase 3
 
-## Verificações executadas e resultado
+- **Contas editáveis** em Configurações: criar, renomear, mudar tipo, **saldo inicial** (aceita negativo) e arquivar/reativar. Conta arquivada some dos formulários, mas o histórico e o saldo continuam; é preciso manter ao menos uma ativa.
+- **Recorrências** (D-005): "Repetir todo mês" no novo lançamento; bloco **A confirmar** por mês com Confirmar / Ajustar / Pular; aviso na Visão geral para pendências de meses anteriores; gestão em "Recorrentes" (valor, dia, pausar, encerrar, excluir).
+- **Restaurar cópia** (RF-12): lê o JSON exportado, valida tudo (formato, valores, datas, contas e categorias referenciadas, ids repetidos), mostra prévia e substitui só após confirmação em dois cliques (D-006).
+- **Esquema v2** com migração automática da v1 (dados já salvos continuam funcionando).
+- **Testar no celular:** comando `npm run dev:celular` (README).
 
-- `npm test`: 35 testes passando (dinheiro, datas, totais, transferências, reconciliação por categoria).
+### Sessão 1 (2026-12-16) — Fases 2 e 3 (início)
+
+- Plataforma decidida: web app instalável (D-001). Domínio em centavos, totais do mês, saldo por conta.
+- Visão geral, Entradas e saídas (criar/editar/excluir com desfazer, filtros), Configurações (categorias, exportar, remover exemplos, apagar tudo).
+- Navegação com todas as áreas; tokens de cor azul/cinza queimado com contraste medido; PWA.
+
+## Verificações executadas e resultado (sessão 2)
+
+- `npm test`: 62 testes passando (antes 35). Novos: valores com sinal, saldo inicial, datas de recorrência em meses curtos/bissexto, pendências (início, fim, pausa, pulo, confirmação, limite de meses), migração v1→v2, restauração (ida e volta sem perda, cópia v1, arquivos inválidos e inconsistentes).
 - `npm run typecheck` e `npm run build`: sem erros.
-- Contraste medido (WCAG): todos os textos ≥ 5,4:1; borda dos campos ajustada de 2,1:1 para 3,5:1.
-- Teste manual no navegador (Chrome, 1280px e 390px): validação do formulário e foco no primeiro erro; lançamento de R$ 1.234,56 salvo como 123456 centavos e somado corretamente; excluir + desfazer; dados mantidos após recarregar; criar categoria; remover exemplos mantendo o lançamento manual; sem rolagem horizontal no celular; console sem erros.
-- **Não verificado:** instalação real no iPhone/Safari e funcionamento offline do service worker.
-
-## Em andamento
-
-- Nada pela metade. Próximo incremento ainda não iniciado.
+- Teste manual no navegador (Chrome, 1280px e 390px): recorrência criada em outubro gerou 2 pendências (nov e dez) e o aviso na Visão geral; "Revisar" levou ao mês certo; Confirmar somou nas saídas; Ajustar gravou R$ 109,90 em dezembro sem mudar a recorrência (R$ 99,90); janeiro mostrou "Previsto"; Pular removeu o aluguel de janeiro. Saldo inicial inválido mostrou erro e o válido (−1.250,50) foi salvo em centavos; conta criada e arquivada; arquivo de outro app recusado; cópia válida mostrou prévia e, após dois cliques, restaurou (desfez uma renomeação feita depois). Sem rolagem horizontal no celular; console sem erros.
+- **Não verificado:** abrir pelo iPhone de verdade (`npm run dev:celular`), instalação na tela de início e uso offline.
 
 ## Decisões pendentes do usuário
 
-- Onde publicar o app para abrir no iPhone (ex.: GitHub Pages, que é gratuito e serve este repositório). Até lá, roda localmente com `npm run dev`.
-- Lista final de categorias e contas (hoje são sugestões editáveis; contas ainda não são editáveis pela interface).
-- Regras de recorrência (ex.: aluguel e assinaturas mensais automáticos como rascunho).
+- Repositório: tornar privado (instruções passadas na conversa). Com repositório privado, GitHub Pages só funciona em plano pago; alternativas gratuitas para publicar: Netlify, Vercel ou Cloudflare Pages (precisam de conta).
+- Lista final de categorias e contas (hoje são sugestões editáveis).
 - Pendências anteriores continuam: significado de "Claude Duet", retenção de imagens, fontes de câmbio/cotações, investimentos manuais ou por corretora, notificações externas.
 
 ## Pendências técnicas
 
-- Gerenciar contas pela interface (criar, renomear, arquivar) e saldo inicial por conta.
-- Recorrências (Fase 3).
-- Importar o JSON exportado (restauração do backup).
 - Arquivar categorias sem perder histórico.
+- Testes de interface automatizados (hoje: domínio e dados; interface testada manualmente).
 - Avaliar IndexedDB antes da Fase 7 (imagens não cabem bem no `localStorage`).
-- Testes de interface (hoje só o domínio tem testes automatizados).
+- Lembrete periódico para exportar a cópia (dados só existem no aparelho).
 
 ## Riscos conhecidos
 
-- Dados ficam só no navegador: limpar dados do navegador ou trocar de aparelho apaga tudo. Mitigação atual: exportar JSON. Falta importar.
-- Integração externa pode expor informação financeira; continua desativada até definir dados, consentimento e retenção.
-- Importações futuras podem duplicar movimentos; projetar idempotência e revisão.
-- Aprendizado automático pode categorizar incorretamente; mudanças devem ser sugeridas e reversíveis.
+- Dados ficam só no navegador: limpar dados do navegador ou trocar de aparelho apaga tudo. Mitigação: exportar e restaurar cópia.
+- No celular via Wi-Fi (`http://`), o navegador não trata a página como "segura": o app funciona, mas instalar na tela de início e o modo offline só funcionam quando publicado com `https`.
+- Cada endereço (localhost, IP da rede, site publicado) tem seus próprios dados no navegador: o que foi lançado num não aparece no outro. Use exportar/restaurar para levar os dados.
+- Integração externa continua desativada até definir dados, consentimento e retenção.
 
 ## Próximo incremento
 
-Completar a Fase 3: contas editáveis com saldo inicial, importação do backup JSON e recorrências. Depois, Fase 4 (Cartões: fechamento, vencimento, faturas e parcelas).
+Fase 4 — Cartões: cadastro de cartão (fechamento, vencimento, limite), compras e parcelas na fatura correta, fatura atual e próxima, e pagamento da fatura sem contar a compra duas vezes.

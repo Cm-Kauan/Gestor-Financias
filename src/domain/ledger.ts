@@ -60,9 +60,9 @@ export function summarizeMonth(all: Transaction[], month: YearMonth): MonthSumma
   };
 }
 
-/** Saldo de cada conta a partir de todos os lançamentos confirmados (saldo inicial = 0). */
+/** Saldo de cada conta: saldo inicial + lançamentos confirmados. */
 export function accountBalances(accounts: Account[], txs: Transaction[]): Map<string, number> {
-  const bal = new Map<string, number>(accounts.map((a) => [a.id, 0]));
+  const bal = new Map<string, number>(accounts.map((a) => [a.id, a.openingBalanceMinor ?? 0]));
   const add = (id: string | undefined, v: number) => {
     if (id !== undefined && bal.has(id)) bal.set(id, bal.get(id)! + v);
   };

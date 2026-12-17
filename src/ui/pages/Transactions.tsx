@@ -1,26 +1,46 @@
 import { useMemo, useState } from 'react';
-import { formatDate } from '../../domain/dates';
+import { formatDate, formatMonth, todayIso } from '../../domain/dates';
 import { sortByDateDesc, summarizeMonth } from '../../domain/ledger';
+import { pendingOccurrences, type Occurrence } from '../../domain/recurrence';
 import type { Transaction, TransactionType, YearMonth } from '../../domain/types';
 import type { Finance } from '../../data/useFinance';
 import { Amount, Signed } from '../components/Amount';
+import { DueList } from '../components/DueList';
 import { MonthPicker } from '../components/MonthPicker';
+import { RecurrenceManager } from '../components/RecurrenceManager';
 import { TransactionForm } from '../components/TransactionForm';
 import { useToast } from '../components/Toast';
 import { TypePill } from '../components/TypePill';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
+type Mode =
+  | { kind: 'closed' }
+  | { kind: 'new' }
+  | { kind: 'edit'; tx: Transaction }
+  | { kind: 'adjust'; occ: Occurrence };
+
 export function Transactions({ finance, month, setMonth }: { finance: Finance; month: YearMonth; setMonth: (m: YearMonth) => void }) {
   const { data } = finance;
   const toast = useToast();
-  const [mode, setMode] = useState<{ kind: 'closed' } | { kind: 'new' } | { kind: 'edit'; tx: Transaction }>({ kind: 'closed' });
+  const [mode, setModeRaw] = useState<Mode>({ kind: 'closed' });
   const [typeFilter, setTypeFilter] = useState<'' | TransactionType>('');
   const [catFilter, setCatFilter] = useState('');
   const [query, setQuery] = useState('');
 
+  const setMode = (m: Mode) => {
+    setModeRaw(m);
+    if (m.kind !== 'closed') window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const catName = (id?: string) => data.categories.find((c) => c.id === id)?.name ?? 'Sem categoria';
   const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? 'Conta removida';
+  const recName = (id?: string) => data.recurrences.find((r) => r.id === id) !== undefined;
+
+  const pending = useMemo(
+    () => pendingOccurrences(data.recurrences, data.transactions, month, todayIso()),
+    [data.recurrences, data.transactions, month],
+  );
 
   const filtered = useMemo(() => {
     const q = norm(query.trim());
@@ -46,7 +66,22 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
 
   function remove(t: Transaction) {
     finance.removeTransaction(t.id);
-    toast({ text: `“${t.description}” excluído.`, actionLabel: 'Desfazer', onAction: () => finance.restoreTransaction(t) });
+    toast({
+      text: t.recurrenceId && recName(t.recurrenceId)
+        ? `“${t.description}” excluído. Ele volta para “A confirmar”.`
+        : `“${t.description}” excluído.`,
+      actionLabel: 'Desfazer',
+      onAction: () => finance.restoreTransaction(t),
+    });
+  }
+
+  function confirm(o: Occurrence) {
+    finance.confirmOccurrence(o);
+    toast({ text: `“${o.recurrence.description}” confirmado.` });
+  }
+  function skip(o: Occurrence) {
+    finance.skipOccurrence(o);
+    toast({ text: `“${o.recurrence.description}” pulado em ${formatMonth(o.month)}.` });
   }
 
   return (
@@ -61,24 +96,65 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
         </div>
       </div>
 
-      {mode.kind !== 'closed' && (
+      {mode.kind === 'new' && (
         <TransactionForm
-          key={mode.kind === 'edit' ? mode.tx.id : 'new'}
+          key="new"
           data={data}
-          editing={mode.kind === 'edit' ? mode.tx : undefined}
+          title="Novo lançamento"
+          allowRepeat
           onCancel={() => setMode({ kind: 'closed' })}
-          onSubmit={(draft) => {
-            if (mode.kind === 'edit') {
-              finance.updateTransaction(mode.tx.id, draft);
-              toast({ text: 'Lançamento atualizado.' });
-            } else {
-              finance.addTransaction(draft);
-              toast({ text: 'Lançamento adicionado.' });
-              if (!draft.occurredAt.startsWith(month)) setMonth(draft.occurredAt.slice(0, 7));
-            }
+          onSubmit={(draft, { repeatMonthly }) => {
+            finance.addTransaction(draft, { repeatMonthly });
+            toast({ text: repeatMonthly ? 'Lançamento adicionado. Ele vai aparecer todo mês para confirmar.' : 'Lançamento adicionado.' });
+            if (!draft.occurredAt.startsWith(month)) setMonth(draft.occurredAt.slice(0, 7));
             setMode({ kind: 'closed' });
           }}
         />
+      )}
+      {mode.kind === 'edit' && (
+        <TransactionForm
+          key={mode.tx.id}
+          data={data}
+          title="Editar lançamento"
+          submitLabel="Salvar alterações"
+          initial={mode.tx}
+          note={mode.tx.recurrenceId && recName(mode.tx.recurrenceId) ? 'Este lançamento veio de uma recorrência. A alteração vale só para ele.' : undefined}
+          onCancel={() => setMode({ kind: 'closed' })}
+          onSubmit={(draft) => {
+            finance.updateTransaction(mode.tx.id, draft);
+            toast({ text: 'Lançamento atualizado.' });
+            setMode({ kind: 'closed' });
+          }}
+        />
+      )}
+      {mode.kind === 'adjust' && (
+        <TransactionForm
+          key={`adj-${mode.occ.recurrence.id}-${mode.occ.month}`}
+          data={data}
+          title={`Confirmar “${mode.occ.recurrence.description}”`}
+          submitLabel="Confirmar lançamento"
+          lockType
+          note="Ajuste o que mudou neste mês. A recorrência continua com o valor original."
+          initial={{ ...mode.occ.recurrence, occurredAt: mode.occ.date }}
+          onCancel={() => setMode({ kind: 'closed' })}
+          onSubmit={(draft) => {
+            finance.confirmOccurrence(mode.occ, draft);
+            toast({ text: `“${draft.description}” confirmado.` });
+            setMode({ kind: 'closed' });
+          }}
+        />
+      )}
+
+      {pending.length > 0 && (
+        <section className="card attention" aria-labelledby="tx-due">
+          <header>
+            <h2 id="tx-due">A confirmar em {formatMonth(month)}</h2>
+            <span className="small muted">{pending.length} recorrente{pending.length === 1 ? '' : 's'}</span>
+          </header>
+          <DueList items={pending} data={data} onConfirm={confirm} onSkip={skip}
+            onAdjust={(o) => setMode({ kind: 'adjust', occ: o })} />
+          <p className="small muted" style={{ marginTop: 8 }}>Itens a confirmar não entram nos totais até você confirmar.</p>
+        </section>
       )}
 
       <section className="card" aria-label="Filtros">
@@ -139,6 +215,7 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
                       <div className="meta">
                         <TypePill type={t.type} />
                         <span>{t.type === 'transferencia' ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : `${catName(t.categoryId)} · ${accName(t.accountId)}`}</span>
+                        {t.recurrenceId && <span className="pill">↻ Recorrente</span>}
                         {t.source === 'demo' && <span className="pill demo">Exemplo</span>}
                         {t.status === 'em_revisao' && <span className="pill">Em revisão</span>}
                       </div>
@@ -146,7 +223,7 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
                     <div className="side">
                       <Amount minor={t.amountMinor} type={t.type} />
                       <div className="actions">
-                        <button type="button" className="btn-ghost btn-sm" onClick={() => { setMode({ kind: 'edit', tx: t }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                        <button type="button" className="btn-ghost btn-sm" onClick={() => setMode({ kind: 'edit', tx: t })}
                           aria-label={`Editar ${t.description}`}>Editar</button>
                         <button type="button" className="btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => remove(t)}
                           aria-label={`Excluir ${t.description}`}>Excluir</button>
@@ -158,6 +235,14 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
             </div>
           ))
         )}
+      </section>
+
+      <section className="card" aria-labelledby="tx-rec">
+        <header>
+          <h2 id="tx-rec">Recorrentes</h2>
+          <span className="small muted">Contas fixas, todo mês</span>
+        </header>
+        <RecurrenceManager finance={finance} />
       </section>
     </>
   );

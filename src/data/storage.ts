@@ -11,7 +11,7 @@ export interface FinanceStore {
   clear(): void;
 }
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 const KEY = 'controle-financeiro';
 
 interface Envelope {
@@ -20,22 +20,32 @@ interface Envelope {
   data: FinanceData;
 }
 
-/** Migrações por versão: cada função leva da versão N para N+1. */
-const migrations: Record<number, (d: unknown) => unknown> = {
-  // 1: (d) => ({ ...d, novoCampo: [] }),
+type Loose = Record<string, unknown>;
+
+/** Migrações por versão: cada função leva da versão N para N+1. Nunca edite uma migração já publicada. */
+const migrations: Record<number, (d: Loose) => Loose> = {
+  // v1 -> v2: saldo inicial nas contas e lista de recorrências.
+  1: (d) => ({
+    ...d,
+    accounts: ((d.accounts as Loose[] | undefined) ?? []).map((a) => ({ openingBalanceMinor: 0, ...a })),
+    recurrences: [],
+  }),
 };
 
 export function migrate(env: { schemaVersion: number; data: unknown }): FinanceData {
+  if (!Number.isInteger(env.schemaVersion) || env.schemaVersion < 1) {
+    throw new Error('Versão de dados desconhecida.');
+  }
   if (env.schemaVersion > SCHEMA_VERSION) {
     throw new Error('Os dados foram salvos por uma versão mais nova do app. Atualize a página.');
   }
-  let data = env.data;
+  let data = env.data as Loose;
   for (let v = env.schemaVersion; v < SCHEMA_VERSION; v++) {
     const step = migrations[v];
     if (!step) throw new Error(`Migração ausente para a versão ${v}.`);
     data = step(data);
   }
-  return data as FinanceData;
+  return data as unknown as FinanceData;
 }
 
 export function localStorageStore(storage: Storage = window.localStorage): FinanceStore {
@@ -54,13 +64,4 @@ export function localStorageStore(storage: Storage = window.localStorage): Finan
       storage.removeItem(KEY);
     },
   };
-}
-
-/** Conteúdo do arquivo de exportação (RF-12). */
-export function exportJson(data: FinanceData): string {
-  return JSON.stringify(
-    { app: 'controle-financeiro', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), data },
-    null,
-    2,
-  );
 }

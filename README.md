@@ -17,10 +17,23 @@ Outros comandos:
 
 | Comando | O que faz |
 |---|---|
+| `npm run dev:celular` | Igual ao `dev`, mas acessível pelo celular na mesma rede (veja abaixo) |
 | `npm test` | Roda os testes do domínio (dinheiro, datas, totais do mês) |
 | `npm run typecheck` | Verifica os tipos TypeScript |
 | `npm run build` | Gera a versão de produção em `dist/` |
 | `npm run preview` | Serve a versão de produção localmente |
+
+### Testar no celular (iPhone ou Android)
+
+O computador e o celular precisam estar **na mesma rede Wi-Fi**.
+
+1. No computador: `npm run dev:celular`
+2. O terminal mostra uma linha `Network: http://192.168.x.x:5173/`. Abra esse endereço no Safari do celular.
+3. Se o Windows perguntar sobre o firewall para o Node.js, permita **somente em redes privadas**.
+
+Assim você vê no aparelho de verdade cada mudança na hora. Limitações: pelo Wi-Fi o endereço é `http`, então "Adicionar à Tela de Início" como app e o modo offline só funcionam quando o app for publicado com `https`. Os dados do celular ficam separados dos do computador (use exportar/restaurar cópia para levar de um para o outro).
+
+Para simular só o tamanho da tela no computador: no Chrome, `F12` → ícone de celular (`Ctrl+Shift+M`) → escolha um iPhone.
 
 Na primeira abertura o app carrega **dados fictícios** de exemplo. Remova em *Configurações → Remover dados de exemplo*.
 
@@ -40,7 +53,7 @@ docs/          Planejamento, requisitos, decisões e progresso.
 
 ## Estado atual
 
-Fases 2 e 3 do plano: app navegável com todas as áreas e **Entradas e saídas** funcionando (lançamentos, categorias, transferências, despesas do mês por categoria, saldo por conta, exportação). Cartões, investimentos, imagens, relatórios e gráficos aparecem no menu como "em breve". Detalhes em [docs/PROGRESSO.md](docs/PROGRESSO.md).
+Fases 2 e 3 concluídas: app navegável com todas as áreas; **Entradas e saídas** com lançamentos, categorias, transferências e **recorrências** (aluguel, salário, assinaturas, sempre com confirmação); **contas** com saldo inicial; despesas do mês por categoria; **exportar e restaurar** cópia dos dados. Cartões, investimentos, imagens, relatórios e gráficos aparecem no menu como "em breve". Detalhes em [docs/PROGRESSO.md](docs/PROGRESSO.md).
 
 ## Documentos do projeto
 

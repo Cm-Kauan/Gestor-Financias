@@ -13,6 +13,8 @@ export interface Account {
   name: string;
   kind: AccountKind;
   currency: Currency;
+  /** Saldo antes do primeiro lançamento registrado, em centavos. Pode ser negativo. */
+  openingBalanceMinor: number;
   archivedAt?: string;
 }
 
@@ -26,7 +28,8 @@ export interface Category {
 }
 
 export type TransactionType = 'receita' | 'despesa' | 'transferencia';
-export type TransactionSource = 'manual' | 'demo';
+export type DataSource = 'manual' | 'demo';
+export type TransactionSource = DataSource;
 export type TransactionStatus = 'confirmado' | 'em_revisao';
 
 export interface Transaction {
@@ -45,12 +48,39 @@ export interface Transaction {
   categoryId?: string;
   source: TransactionSource;
   status: TransactionStatus;
+  /** Quando o lançamento confirma uma ocorrência de uma recorrência. */
+  recurrenceId?: string;
+  recurrenceMonth?: YearMonth;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * Lançamento que se repete todo mês (aluguel, salário, assinaturas).
+ * Nunca vira lançamento sozinho: cada mês aparece como "a confirmar".
+ */
+export interface Recurrence {
+  id: string;
+  type: TransactionType;
+  amountMinor: number;
+  description: string;
+  accountId: string;
+  toAccountId?: string;
+  categoryId?: string;
+  /** 1–31. Em meses mais curtos, usa o último dia do mês. */
+  dayOfMonth: number;
+  startMonth: YearMonth;
+  endMonth?: YearMonth;
+  paused: boolean;
+  /** Meses que você escolheu pular. */
+  skippedMonths: YearMonth[];
+  source: DataSource;
+  createdAt: string;
 }
 
 export interface FinanceData {
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
+  recurrences: Recurrence[];
 }

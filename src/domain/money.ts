@@ -48,3 +48,22 @@ export function minorToInput(minor: number): string {
   const frac = String(minor % 100).padStart(2, '0');
   return `${whole},${frac}`;
 }
+
+/**
+ * Como parseMoneyToMinor, mas aceita zero e sinal de menos (saldos podem ser negativos).
+ * "-1.234,56" -> -123456   "0" -> 0   "" -> 0
+ */
+export function parseSignedMoneyToMinor(input: string): number | null {
+  const s = input.trim().replace(/^R\$\s*/i, '').replace(/\s/g, '');
+  if (s === '' || /^[-−]?0+([,.]0{0,2})?$/.test(s)) return 0;
+  const negative = /^[-−]/.test(s);
+  const v = parseMoneyToMinor(negative ? s.slice(1) : s);
+  if (v === null) return null;
+  return negative ? -v : v;
+}
+
+/** Centavos com sinal -> texto editável, ex.: -123456 -> "-1234,56". */
+export function signedMinorToInput(minor: number): string {
+  if (minor === 0) return '0,00';
+  return (minor < 0 ? '-' : '') + minorToInput(Math.abs(minor));
+}

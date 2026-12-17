@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinor, minorToInput, parseMoneyToMinor } from './money';
+import { formatMinor, minorToInput, parseMoneyToMinor, parseSignedMoneyToMinor, signedMinorToInput } from './money';
 
 describe('parseMoneyToMinor', () => {
   it.each([
@@ -38,5 +38,28 @@ describe('formatMinor / minorToInput', () => {
     expect(minorToInput(123456)).toBe('1234,56');
     expect(minorToInput(5)).toBe('0,05');
     expect(parseMoneyToMinor(minorToInput(98765))).toBe(98765);
+  });
+});
+
+describe('parseSignedMoneyToMinor', () => {
+  it.each([
+    ['', 0],
+    ['0', 0],
+    ['0,00', 0],
+    ['-0', 0],
+    ['1.500,00', 150000],
+    ['-1.500,00', -150000],
+    ['−89,90', -8990],
+    ['R$ -10', -1000],
+  ])('%j -> %i', (input, expected) => {
+    expect(parseSignedMoneyToMinor(input)).toBe(expected);
+  });
+  it.each(['abc', '--5', '1,234', '-'])('rejeita %j', (input) => {
+    expect(parseSignedMoneyToMinor(input)).toBeNull();
+  });
+  it('ida e volta com sinal', () => {
+    expect(signedMinorToInput(-123456)).toBe('-1234,56');
+    expect(parseSignedMoneyToMinor(signedMinorToInput(-123456))).toBe(-123456);
+    expect(signedMinorToInput(0)).toBe('0,00');
   });
 });
