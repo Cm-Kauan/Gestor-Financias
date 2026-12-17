@@ -1,0 +1,164 @@
+import { useMemo, useState } from 'react';
+import { formatDate } from '../../domain/dates';
+import { sortByDateDesc, summarizeMonth } from '../../domain/ledger';
+import type { Transaction, TransactionType, YearMonth } from '../../domain/types';
+import type { Finance } from '../../data/useFinance';
+import { Amount, Signed } from '../components/Amount';
+import { MonthPicker } from '../components/MonthPicker';
+import { TransactionForm } from '../components/TransactionForm';
+import { useToast } from '../components/Toast';
+import { TypePill } from '../components/TypePill';
+
+const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+export function Transactions({ finance, month, setMonth }: { finance: Finance; month: YearMonth; setMonth: (m: YearMonth) => void }) {
+  const { data } = finance;
+  const toast = useToast();
+  const [mode, setMode] = useState<{ kind: 'closed' } | { kind: 'new' } | { kind: 'edit'; tx: Transaction }>({ kind: 'closed' });
+  const [typeFilter, setTypeFilter] = useState<'' | TransactionType>('');
+  const [catFilter, setCatFilter] = useState('');
+  const [query, setQuery] = useState('');
+
+  const catName = (id?: string) => data.categories.find((c) => c.id === id)?.name ?? 'Sem categoria';
+  const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? 'Conta removida';
+
+  const filtered = useMemo(() => {
+    const q = norm(query.trim());
+    return sortByDateDesc(
+      data.transactions.filter(
+        (t) =>
+          t.occurredAt.startsWith(month) &&
+          (!typeFilter || t.type === typeFilter) &&
+          (!catFilter || t.categoryId === catFilter) &&
+          (!q || norm(t.description).includes(q) || norm(catName(t.categoryId)).includes(q)),
+      ),
+    );
+  }, [data, month, typeFilter, catFilter, query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const s = useMemo(() => summarizeMonth(filtered, month), [filtered, month]);
+  const groups = useMemo(() => {
+    const m = new Map<string, Transaction[]>();
+    for (const t of filtered) m.set(t.occurredAt, [...(m.get(t.occurredAt) ?? []), t]);
+    return [...m.entries()];
+  }, [filtered]);
+
+  const hasFilters = Boolean(typeFilter || catFilter || query);
+
+  function remove(t: Transaction) {
+    finance.removeTransaction(t.id);
+    toast({ text: `“${t.description}” excluído.`, actionLabel: 'Desfazer', onAction: () => finance.restoreTransaction(t) });
+  }
+
+  return (
+    <>
+      <div className="page-header">
+        <h1>Entradas e saídas</h1>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <MonthPicker value={month} onChange={setMonth} />
+          {mode.kind === 'closed' && (
+            <button type="button" className="btn-primary" onClick={() => setMode({ kind: 'new' })}>+ Novo lançamento</button>
+          )}
+        </div>
+      </div>
+
+      {mode.kind !== 'closed' && (
+        <TransactionForm
+          key={mode.kind === 'edit' ? mode.tx.id : 'new'}
+          data={data}
+          editing={mode.kind === 'edit' ? mode.tx : undefined}
+          onCancel={() => setMode({ kind: 'closed' })}
+          onSubmit={(draft) => {
+            if (mode.kind === 'edit') {
+              finance.updateTransaction(mode.tx.id, draft);
+              toast({ text: 'Lançamento atualizado.' });
+            } else {
+              finance.addTransaction(draft);
+              toast({ text: 'Lançamento adicionado.' });
+              if (!draft.occurredAt.startsWith(month)) setMonth(draft.occurredAt.slice(0, 7));
+            }
+            setMode({ kind: 'closed' });
+          }}
+        />
+      )}
+
+      <section className="card" aria-label="Filtros">
+        <div className="filters">
+          <div className="search">
+            <label htmlFor="f-q">Buscar</label>
+            <input id="f-q" type="search" placeholder="Descrição ou categoria" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="f-type">Tipo</label>
+            <select id="f-type" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value as '' | TransactionType); setCatFilter(''); }}>
+              <option value="">Todos</option>
+              <option value="despesa">Saídas</option>
+              <option value="receita">Entradas</option>
+              <option value="transferencia">Transferências</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="f-cat">Categoria</label>
+            <select id="f-cat" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} disabled={typeFilter === 'transferencia'}>
+              <option value="">Todas</option>
+              {data.categories
+                .filter((c) => !typeFilter || c.kind === typeFilter)
+                .map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section className="tiles" aria-label={hasFilters ? 'Totais com filtros aplicados' : 'Totais do mês'}>
+        <div className="tile"><p className="label">Entradas</p><p className="value"><Amount minor={s.incomeMinor} /></p></div>
+        <div className="tile"><p className="label">Saídas</p><p className="value"><Amount minor={s.expenseMinor} /></p></div>
+        <div className="tile">
+          <p className="label">Resultado</p><p className="value"><Signed minor={s.resultMinor} /></p>
+          {hasFilters && <p className="hint">Considerando os filtros</p>}
+        </div>
+      </section>
+
+      <section aria-label="Lançamentos">
+        {groups.length === 0 ? (
+          <div className="card empty">
+            <strong>{hasFilters ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento neste mês.'}</strong>
+            {hasFilters ? (
+              <button type="button" className="btn-secondary" onClick={() => { setQuery(''); setTypeFilter(''); setCatFilter(''); }}>Limpar filtros</button>
+            ) : (
+              <button type="button" className="btn-primary" onClick={() => setMode({ kind: 'new' })}>Registrar o primeiro</button>
+            )}
+          </div>
+        ) : (
+          groups.map(([date, txs]) => (
+            <div className="tx-group" key={date}>
+              <h3>{formatDate(date)}</h3>
+              <ul className="tx-list">
+                {txs.map((t) => (
+                  <li key={t.id} className="tx-item">
+                    <div>
+                      <div className="desc">{t.description}</div>
+                      <div className="meta">
+                        <TypePill type={t.type} />
+                        <span>{t.type === 'transferencia' ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : `${catName(t.categoryId)} · ${accName(t.accountId)}`}</span>
+                        {t.source === 'demo' && <span className="pill demo">Exemplo</span>}
+                        {t.status === 'em_revisao' && <span className="pill">Em revisão</span>}
+                      </div>
+                    </div>
+                    <div className="side">
+                      <Amount minor={t.amountMinor} type={t.type} />
+                      <div className="actions">
+                        <button type="button" className="btn-ghost btn-sm" onClick={() => { setMode({ kind: 'edit', tx: t }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                          aria-label={`Editar ${t.description}`}>Editar</button>
+                        <button type="button" className="btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => remove(t)}
+                          aria-label={`Excluir ${t.description}`}>Excluir</button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </section>
+    </>
+  );
+}

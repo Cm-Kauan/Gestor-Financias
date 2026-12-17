@@ -1,0 +1,122 @@
+import { useMemo } from 'react';
+import { formatDate } from '../../domain/dates';
+import { accountBalances, sortByDateDesc, summarizeMonth } from '../../domain/ledger';
+import type { YearMonth } from '../../domain/types';
+import type { Finance } from '../../data/useFinance';
+import { Amount, Signed } from '../components/Amount';
+import { CategoryBars } from '../components/CategoryBars';
+import { MonthPicker } from '../components/MonthPicker';
+
+const plural = (n: number) => `${n} lançamento${n === 1 ? '' : 's'}`;
+
+export function Overview({ finance, month, setMonth }: { finance: Finance; month: YearMonth; setMonth: (m: YearMonth) => void }) {
+  const { data } = finance;
+  const s = useMemo(() => summarizeMonth(data.transactions, month), [data.transactions, month]);
+  const balances = useMemo(() => accountBalances(data.accounts, data.transactions), [data]);
+  const recent = useMemo(
+    () => sortByDateDesc(data.transactions.filter((t) => t.occurredAt.startsWith(month))).slice(0, 5),
+    [data.transactions, month],
+  );
+  const catName = (id?: string) => data.categories.find((c) => c.id === id)?.name;
+  const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name;
+  const totalBalance = [...balances.values()].reduce((a, v) => a + v, 0);
+
+  return (
+    <>
+      <div className="page-header">
+        <h1>Visão geral</h1>
+        <MonthPicker value={month} onChange={setMonth} />
+      </div>
+
+      <section className="tiles" aria-label="Resumo do mês">
+        <div className="tile">
+          <p className="label">Entradas</p>
+          <p className="value"><Amount minor={s.incomeMinor} /></p>
+          <p className="hint">{plural(s.incomeByCategory.reduce((a, c) => a + c.count, 0))}</p>
+        </div>
+        <div className="tile">
+          <p className="label">Saídas</p>
+          <p className="value"><Amount minor={s.expenseMinor} /></p>
+          <p className="hint">{plural(s.expenseByCategory.reduce((a, c) => a + c.count, 0))}</p>
+        </div>
+        <div className="tile">
+          <p className="label">Resultado do mês</p>
+          <p className="value"><Signed minor={s.resultMinor} /></p>
+          <p className="hint">Entradas menos saídas</p>
+        </div>
+        <div className="tile">
+          <p className="label">Saldo nas contas</p>
+          <p className="value"><Signed minor={totalBalance} /></p>
+          <p className="hint">Soma de todos os lançamentos</p>
+        </div>
+      </section>
+
+      {s.pendingCount > 0 && (
+        <p className="banner warning" role="note">
+          <span><span aria-hidden="true">⚠ </span>{s.pendingCount} lançamento(s) em revisão não entram nos totais.</span>
+        </p>
+      )}
+
+      <div className="grid two">
+        <section className="card" aria-labelledby="ov-cat">
+          <header>
+            <h2 id="ov-cat">Para onde foi o dinheiro</h2>
+            <span className="small muted">Saídas por categoria</span>
+          </header>
+          {s.expenseByCategory.length === 0 ? (
+            <div className="empty"><strong>Nenhuma saída neste mês.</strong><a className="btn btn-secondary" href="#/lancamentos">Registrar lançamento</a></div>
+          ) : (
+            <CategoryBars totals={s.expenseByCategory} categories={data.categories} caption={`Saídas por categoria em ${month}`} limit={7} />
+          )}
+        </section>
+
+        <div className="grid">
+          <section className="card" aria-labelledby="ov-acc">
+            <header>
+              <h2 id="ov-acc">Contas</h2>
+              <span className="small muted">Saldo calculado</span>
+            </header>
+            <dl className="kv">
+              {data.accounts.filter((a) => !a.archivedAt).map((a) => (
+                <div key={a.id} style={{ display: 'contents' }}>
+                  <dt>{a.name}</dt>
+                  <dd><Signed minor={balances.get(a.id) ?? 0} /></dd>
+                </div>
+              ))}
+            </dl>
+            {s.transferMinor > 0 && (
+              <p className="small muted" style={{ marginTop: 10 }}>
+                <Amount minor={s.transferMinor} /> transferidos entre contas neste mês (não contam como saída).
+              </p>
+            )}
+          </section>
+
+          <section className="card" aria-labelledby="ov-recent">
+            <header>
+              <h2 id="ov-recent">Últimos do mês</h2>
+              <a className="small" href="#/lancamentos">Ver todos</a>
+            </header>
+            {recent.length === 0 ? (
+              <p className="muted">Sem lançamentos neste mês.</p>
+            ) : (
+              <ul className="tx-list">
+                {recent.map((t) => (
+                  <li key={t.id} className="tx-item">
+                    <div>
+                      <div className="desc">{t.description}</div>
+                      <div className="meta">
+                        <span>{formatDate(t.occurredAt)}</span>·
+                        <span>{t.type === 'transferencia' ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : catName(t.categoryId)}</span>
+                      </div>
+                    </div>
+                    <div className="side"><Amount minor={t.amountMinor} type={t.type} /></div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
