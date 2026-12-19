@@ -84,3 +84,15 @@ Cada decisão de arquitetura, dados, integração ou automação fica registrada
 - **Total:** sem cotação, conta pelo valor aplicado, com aviso; soma de datas diferentes aparece como aproximada.
 - **Esquema:** v4 (`investments`, `investmentMoves`, `market`); migração automática da v3.
 - **Fora do escopo:** imposto de renda, ativos no exterior, Tesouro IPCA+/prefixado calculado (use "Outro" e informe o saldo), importação da corretora.
+
+## D-011 — Relatórios e gráficos
+
+- **Data:** 2026-12-19
+- **Períodos:** do calendário (1º trimestre = janeiro a março), não "últimos 90 dias". Os gráficos usam os últimos 6, 12 ou 24 meses, terminando no atual.
+- **Totais:** usam a mesma conta da Visão geral e só lançamentos confirmados. Cada relatório lista exatamente os lançamentos que somou. Parcelas com data futura entram no mês delas, com aviso.
+- **Filtro por conta ou cartão:** compra no cartão pertence ao cartão, não à conta que paga a fatura.
+- **Patrimônio:** saldo das contas + valor **aplicado** em investimentos − tudo que se deve no cartão, com parcelas futuras desde o dia da compra. Assim, investir ou pagar fatura não muda o patrimônio.
+- **Por que valor aplicado:** o app guarda só a última cotação. Usar o preço de hoje em meses passados mostraria uma história falsa. O valor atual aparece à parte, em texto.
+- **Forma:** um eixo por gráfico; categorias em painéis pequenos na mesma escala (no máximo 6; o resto vira "Demais", com todas na tabela). Azul = entradas, laranja = saídas; verde e vermelho ficam reservados para estados.
+- **Planilha CSV:** separador ";" e vírgula decimal, para abrir direto no Excel em português. Textos que pareceriam fórmula são neutralizados. O arquivo contém dados financeiros e só é criado quando você baixa.
+- **Fora do escopo:** histórico de preços, metas e orçamento, PDF.

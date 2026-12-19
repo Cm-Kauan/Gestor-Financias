@@ -5,9 +5,11 @@ import { useFinance } from './data/useFinance';
 import { ErrorBoundary } from './ui/components/ErrorBoundary';
 import { ToastProvider } from './ui/components/Toast';
 import { Cards } from './ui/pages/Cards';
+import { Charts } from './ui/pages/Charts';
 import { ComingSoon } from './ui/pages/ComingSoon';
 import { Investments } from './ui/pages/Investments';
 import { Overview } from './ui/pages/Overview';
+import { Reports } from './ui/pages/Reports';
 import { Settings } from './ui/pages/Settings';
 import { Transactions } from './ui/pages/Transactions';
 
@@ -17,8 +19,8 @@ const routes = [
   { path: 'cartoes', label: 'Cartões' },
   { path: 'investimentos', label: 'Investimentos' },
   { path: 'imagens', label: 'Imagens', soon: true },
-  { path: 'relatorios', label: 'Relatórios', soon: true },
-  { path: 'graficos', label: 'Gráficos', soon: true },
+  { path: 'relatorios', label: 'Relatórios' },
+  { path: 'graficos', label: 'Gráficos' },
   { path: 'configuracoes', label: 'Configurações' },
 ] as const;
 type RoutePath = (typeof routes)[number]['path'];
@@ -56,8 +58,8 @@ export function App() {
     case 'cartoes': page = <Cards finance={finance} />; break;
     case 'investimentos': page = <Investments finance={finance} />; break;
     case 'imagens': page = <ComingSoon title="Imagens" phase="Fase 7" items={['Enviar print ou comprovante', 'Campos sugeridos com nível de confiança', 'Detecção de duplicatas', 'Nada é salvo sem sua confirmação']} />; break;
-    case 'relatorios': page = <ComingSoon title="Relatórios" phase="Fase 6" items={['Mensal, trimestral, semestral e anual', 'Totais que batem com os lançamentos', 'Filtros por categoria e conta']} />; break;
-    case 'graficos': page = <ComingSoon title="Gráficos" phase="Fase 6" items={['Fluxo de caixa mês a mês', 'Despesas por categoria ao longo do tempo', 'Patrimônio e investimentos', 'Sempre com tabela alternativa']} />; break;
+    case 'relatorios': page = <Reports finance={finance} month={month} setMonth={setMonth} />; break;
+    case 'graficos': page = <Charts finance={finance} />; break;
   }
 
   return (

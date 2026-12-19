@@ -1,17 +1,24 @@
 # Progresso do projeto
 
 Última atualização: 2026-12-19
-Fase atual: 5 — Investimentos e moedas (concluída nesta sessão)
-Estado: app web instalável com lançamentos, contas, recorrências, cartões (com estorno, anuidade e compra internacional) e investimentos com cotação automática.
+Fase atual: 6 — Relatórios e gráficos (concluída nesta sessão)
+Estado: app web instalável com lançamentos, contas, recorrências, cartões (com estorno, anuidade e compra internacional), investimentos com cotação automática, relatórios e gráficos.
 
 ## ▶ Para retomar
 
 1. Abrir a pasta `Documents\projects\controle_financia` e rodar `npm install` (só se mudou de computador) e `npm run dev`.
 2. Criar a chave gratuita em https://brapi.dev/dashboard e colar em **Configurações → Cotações**. Sem ela, só PETR4, VALE3, ITUB4 e MGLU3 atualizam; as demais aceitam "Informar preço".
-3. Próxima etapa: **Fase 6 — Relatórios e gráficos** (não depende de decisão sua para começar).
+3. Próxima etapa: **Fase 7 — Imagens**. Antes de começar, decidir se as imagens ficam guardadas e quem faz a leitura delas.
 4. Pendência sua fora do código: deixar o repositório **privado** no GitHub (Settings → Danger Zone → Change visibility).
 
 ## Concluído
+
+### Sessão 5 (2026-12-19) — Fase 6: Relatórios e gráficos
+
+- **Relatórios:** mês, trimestre, semestre e ano do calendário, com filtros por categoria e por conta ou cartão, comparação com o período anterior, tabela mês a mês, categorias e a lista dos lançamentos que formam os totais. Baixa planilha CSV.
+- **Gráficos** (6, 12 ou 24 meses): entradas e saídas, patrimônio, saídas por categoria, faturas de cada cartão e investimentos hoje. Leitura por mouse, toque e teclado; os valores também estão em tabela.
+- Corrigido: em páginas curtas, o cabeçalho esticava no celular.
+- Regras em D-011. O esquema de dados não mudou (v4).
 
 ### Sessão 4 (2026-12-19) — Cartões completos e Fase 5: Investimentos
 
@@ -42,10 +49,11 @@ Contas com saldo inicial e arquivamento; recorrências (confirmar/ajustar/pular)
 
 Plataforma (D-001), domínio em centavos, Visão geral, Entradas e saídas, Configurações, PWA.
 
-## Verificações executadas e resultado (sessão 4)
+## Verificações executadas e resultado (sessão 5)
 
-- `npm test`: 124 testes passando (antes 91). `npm run typecheck` e `npm run build`: sem erros.
-- Teste manual no Chrome, com consultas reais: PETR4, dólar, euro e CDI atualizaram com data e fonte; o CDB de exemplo bateu com a conta feita à parte (R$ 5.118,16). Compra de R$ 850 e venda de R$ 360 de um FII tiraram R$ 490 da conta sem mudar entradas e saídas; venda acima da posição e exclusão de compra já vendida foram recusadas. Compra de US$ 20 virou R$ 117,59 com IOF, e o estorno devolveu a fatura ao valor anterior; anuidade de R$ 120 em 3× caiu em jan, fev e mar. Cópia exportada e restaurada voltou idêntica e sem a chave; dados v3 migraram sem alterar lançamentos e cartões. Sem rolagem horizontal em 390px. No console, só os 401 e 404 esperados (FII sem chave; CDI sem dia útil no período).
+- `npm test`: 141 testes passando (antes 124). `npm run typecheck` e `npm run build`: sem erros.
+- Teste manual no Chrome com os dados de exemplo: a planilha do 4º trimestre (43 lançamentos) somou exatamente o resultado da tela; filtros, abertura de um mês pela tabela, leitura dos gráficos por ponteiro e teclado e gráficos sem dados funcionaram. A página não rola na horizontal em largura de celular (390px). Console sem erros.
+- Cores das séries conferidas com validador de daltonismo e contraste.
 - **Não verificado:** cotação com uma chave real da brapi (só sem chave, com PETR4, e o erro de chave ausente); Simulador de iPhone/iPhone real e instalação na tela de início.
 
 ## Decisões pendentes do usuário
@@ -69,4 +77,4 @@ Plataforma (D-001), domínio em centavos, Visão geral, Entradas e saídas, Conf
 
 ## Próximo incremento
 
-Fase 6 — Relatórios e gráficos: visões mensal, trimestral, semestral e anual, com totais rastreáveis aos lançamentos e alternativa em tabela.
+Fase 7 — Imagens: receber prints e comprovantes e transformar em lançamentos sugeridos, sempre com revisão antes de salvar.

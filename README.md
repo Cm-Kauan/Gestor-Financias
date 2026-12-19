@@ -70,7 +70,7 @@ docs/          Planejamento, requisitos, decisões e progresso.
 
 ## Estado atual
 
-Fases 2 a 5 concluídas: **Entradas e saídas** com lançamentos, categorias, transferências e **recorrências** (sempre com confirmação); **contas** com saldo inicial; **cartões de crédito** com faturas, parcelas, limite e pagamento (a compra é a despesa; o pagamento não conta de novo); **estornos, anuidade e compras internacionais**; **investimentos** (ações, FIIs, CDI e moedas) com cotação automática, fonte e data; despesas do mês por categoria; **exportar e restaurar** cópia dos dados. Imagens, relatórios e gráficos aparecem no menu como "em breve". Detalhes em [docs/PROGRESSO.md](docs/PROGRESSO.md).
+Fases 2 a 6 concluídas: **Entradas e saídas** com lançamentos, categorias, transferências e **recorrências** (sempre com confirmação); **contas** com saldo inicial; **cartões de crédito** com faturas, parcelas, limite e pagamento (a compra é a despesa; o pagamento não conta de novo); **estornos, anuidade e compras internacionais**; **investimentos** (ações, FIIs, CDI e moedas) com cotação automática, fonte e data; despesas do mês por categoria; **relatórios** por mês, trimestre, semestre e ano, com filtros e planilha; **gráficos** com tabela equivalente; **exportar e restaurar** cópia dos dados. A área Imagens aparece no menu como "em breve". Detalhes em [docs/PROGRESSO.md](docs/PROGRESSO.md).
 
 ## Documentos do projeto
 
