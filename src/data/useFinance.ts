@@ -14,7 +14,7 @@ import { localStorageStore, type FinanceStore } from './storage';
 export type TxDraft = Omit<
   Transaction,
   | 'id' | 'createdAt' | 'updatedAt' | 'source' | 'status' | 'currency' | 'recurrenceId' | 'recurrenceMonth'
-  | 'statementMonth' | 'purchaseId' | 'installmentIndex' | 'annualFeeYear' | 'investmentMoveId'
+  | 'statementMonth' | 'purchaseId' | 'installmentIndex' | 'annualFeeYear' | 'investmentMoveId' | 'imageRef'
 >;
 export type AssetInput = Omit<InvestmentAsset, 'id' | 'source'>;
 export type MoveInput = Omit<InvestmentMove, 'id' | 'source' | 'createdAt'>;
@@ -235,12 +235,12 @@ export function useFinance(storeArg?: FinanceStore) {
     }
   }, [data, store]);
 
-  const addTransaction = useCallback((draft: TxDraft, opts?: { repeatMonthly?: boolean; annualFeeYear?: number }) => {
+  const addTransaction = useCallback((draft: TxDraft, opts?: { repeatMonthly?: boolean; annualFeeYear?: number; imageRef?: string }) => {
     const cards = dataRef.current.cards;
     const clean = cleanDraft(draft);
     const single = (clean.installmentCount ?? 1) === 1;
     if (!opts?.repeatMonthly || !single) {
-      dispatch({ type: 'addTxs', txs: expand(clean, cards, opts?.annualFeeYear ? { annualFeeYear: opts.annualFeeYear } : {}) });
+      dispatch({ type: 'addTxs', txs: expand(clean, cards, { annualFeeYear: opts?.annualFeeYear, imageRef: opts?.imageRef }) });
       return;
     }
     const month = clean.occurredAt.slice(0, 7);
@@ -284,6 +284,7 @@ export function useFinance(storeArg?: FinanceStore) {
       recurrenceId: tx.recurrenceId,
       recurrenceMonth: tx.recurrenceMonth,
       annualFeeYear: tx.annualFeeYear,
+      imageRef: tx.imageRef,
     };
     dispatch({ type: 'replaceTxs', removeIds: group.map((t) => t.id), add: expand(clean, d.cards, keep, tx.purchaseId) });
   }, []);

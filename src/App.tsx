@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { monthOf, todayIso } from './domain/dates';
 import type { YearMonth } from './domain/types';
 import { useFinance } from './data/useFinance';
+import { useImages } from './data/useImages';
 import { ErrorBoundary } from './ui/components/ErrorBoundary';
 import { ToastProvider } from './ui/components/Toast';
 import { Cards } from './ui/pages/Cards';
 import { Charts } from './ui/pages/Charts';
-import { ComingSoon } from './ui/pages/ComingSoon';
+import { Images } from './ui/pages/Images';
 import { Investments } from './ui/pages/Investments';
 import { Overview } from './ui/pages/Overview';
 import { Reports } from './ui/pages/Reports';
@@ -18,7 +19,7 @@ const routes = [
   { path: 'lancamentos', label: 'Entradas e saídas' },
   { path: 'cartoes', label: 'Cartões' },
   { path: 'investimentos', label: 'Investimentos' },
-  { path: 'imagens', label: 'Imagens', soon: true },
+  { path: 'imagens', label: 'Imagens' },
   { path: 'relatorios', label: 'Relatórios' },
   { path: 'graficos', label: 'Gráficos' },
   { path: 'configuracoes', label: 'Configurações' },
@@ -32,6 +33,7 @@ function readRoute(): RoutePath {
 
 export function App() {
   const finance = useFinance();
+  const images = useImages();
   const [route, setRoute] = useState<RoutePath>(readRoute);
   const [month, setMonth] = useState<YearMonth>(() => monthOf(todayIso()));
 
@@ -54,10 +56,10 @@ export function App() {
   switch (route) {
     case 'visao-geral': page = <Overview finance={finance} month={month} setMonth={setMonth} />; break;
     case 'lancamentos': page = <Transactions finance={finance} month={month} setMonth={setMonth} />; break;
-    case 'configuracoes': page = <Settings finance={finance} />; break;
+    case 'configuracoes': page = <Settings finance={finance} images={images} />; break;
     case 'cartoes': page = <Cards finance={finance} />; break;
     case 'investimentos': page = <Investments finance={finance} />; break;
-    case 'imagens': page = <ComingSoon title="Imagens" phase="Fase 7" items={['Enviar print ou comprovante', 'Campos sugeridos com nível de confiança', 'Detecção de duplicatas', 'Nada é salvo sem sua confirmação']} />; break;
+    case 'imagens': page = <Images finance={finance} images={images} />; break;
     case 'relatorios': page = <Reports finance={finance} month={month} setMonth={setMonth} />; break;
     case 'graficos': page = <Charts finance={finance} />; break;
   }
@@ -72,7 +74,6 @@ export function App() {
             {routes.map((r) => (
               <a key={r.path} href={`#/${r.path}`} aria-current={route === r.path ? 'page' : undefined}>
                 {r.label}
-                {'soon' in r && r.soon && <span className="soon">· em breve</span>}
               </a>
             ))}
           </nav>

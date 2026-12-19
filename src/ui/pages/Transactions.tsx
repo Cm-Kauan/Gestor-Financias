@@ -235,6 +235,7 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
                         {t.refund && <span className="pill receita">Estorno</span>}
                         {t.foreign && <span className="pill">{formatMinor(t.foreign.amountMinor, t.foreign.currency)}</span>}
                         {t.recurrenceId && <span className="pill">↻ Recorrente</span>}
+                        {t.imageRef && <span className="pill">De imagem</span>}
                         {t.source === 'demo' && <span className="pill demo">Exemplo</span>}
                         {t.status === 'em_revisao' && <span className="pill">Em revisão</span>}
                       </div>

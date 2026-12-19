@@ -96,3 +96,15 @@ Cada decisão de arquitetura, dados, integração ou automação fica registrada
 - **Forma:** um eixo por gráfico; categorias em painéis pequenos na mesma escala (no máximo 6; o resto vira "Demais", com todas na tabela). Azul = entradas, laranja = saídas; verde e vermelho ficam reservados para estados.
 - **Planilha CSV:** separador ";" e vírgula decimal, para abrir direto no Excel em português. Textos que pareceriam fórmula são neutralizados. O arquivo contém dados financeiros e só é criado quando você baixa.
 - **Fora do escopo:** histórico de preços, metas e orçamento, PDF.
+
+## D-012 — Leitura de imagens
+
+- **Data:** 2026-12-19
+- **Decisão do usuário:** leitura pelo Claude, com chave de API própria; imagens guardadas por 30 dias.
+- **O que sai do aparelho:** a imagem inteira, a data de hoje e os nomes das categorias, só ao tocar em "Ler com o Claude". Nunca saldos, contas, cartões ou lançamentos. Antes do envio a imagem é refeita em JPEG, o que remove dados escondidos como o local da foto.
+- **Chave:** no armazenamento do navegador, fora dos dados do app, da cópia exportada e do repositório. O app não tem servidor, então a chave é usada direto do navegador: serve para uso pessoal, **não** para publicar o app com uma chave embutida. Use uma chave exclusiva com limite de gasto.
+- **Modelo:** `claude-opus-5-5`, com resposta em formato fixo. Se o filtro de segurança recusar, a API tenta outro modelo. O custo mostrado é estimativa, com os preços de dez/2026.
+- **O modelo só sugere:** a resposta é conferida campo a campo. Valor ou data fora do formato ficam vazios. Texto da imagem é dado, não instrução. Nada é lançado sem você confirmar no mesmo formulário e com as mesmas validações de um lançamento manual.
+- **Duplicatas:** mesmo tipo e valor com até 3 dias de diferença (compra parcelada também pelo total). É aviso, não bloqueio. O mesmo arquivo não entra duas vezes.
+- **Guarda:** IndexedDB deste navegador, fora da cópia exportada. O prazo começa no envio e recomeça no fim da revisão; a limpeza acontece quando o app é aberto. "Apagar todos os dados" também apaga imagens e chave.
+- **Fora do escopo:** PDF, recorte dentro do app, registrar pagamento de fatura ou investimento a partir da imagem, aprender com correções (Fase 8).

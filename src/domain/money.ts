@@ -1,5 +1,3 @@
-import type { Currency, ForeignCurrency } from './types';
-
 /**
  * Converte texto digitado (formato brasileiro ou com ponto decimal) em centavos.
  * Nunca passa por ponto flutuante: trabalha com os dígitos da string.
@@ -32,7 +30,7 @@ export function parseMoneyToMinor(input: string): number | null {
 const formatters = new Map<string, Intl.NumberFormat>();
 
 /** Formata centavos para exibição, ex.: 123456 -> "R$ 1.234,56". */
-export function formatMinor(minor: number, currency: Currency | ForeignCurrency = 'BRL'): string {
+export function formatMinor(minor: number, currency: string = 'BRL'): string {
   let f = formatters.get(currency);
   if (!f) {
     f = new Intl.NumberFormat('pt-BR', { style: 'currency', currency });

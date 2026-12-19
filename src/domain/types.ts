@@ -99,6 +99,8 @@ export interface Transaction {
   annualFeeYear?: number;
   /** Derivado de uma movimentação de investimento; nunca é salvo. */
   investmentMoveId?: string;
+  /** Veio da leitura de uma imagem: "<imagem>/<sugestão>". Continua mesmo depois que a imagem é apagada. */
+  imageRef?: string;
   /** Só em transferências: conta que recebe. */
   toAccountId?: string;
   /** Pagamento de fatura: transferência da conta para o cartão. */

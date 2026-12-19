@@ -14,7 +14,7 @@ type Errors = ReturnType<typeof validateTransaction>;
 const encode = (d: Partial<TxDraft>) => (d.cardId ? `card:${d.cardId}` : d.accountId ? `acc:${d.accountId}` : '');
 
 /** IOF de compra internacional no cartão: 3,5% (Decreto 12.499/2025). Editável: há bancos que isentam. */
-const DEFAULT_IOF_BPS = 350;
+export const DEFAULT_IOF_BPS = 350;
 
 export function TransactionForm({
   data,
@@ -58,7 +58,7 @@ export function TransactionForm({
   const [fx, setFx] = useState({
     currency: (f0?.currency ?? 'USD') as ForeignCurrency,
     amount: f0 ? minorToInput(f0.amountMinor) : '',
-    rate: f0 ? microToInput(f0.rateMicro) : '',
+    rate: f0?.rateMicro ? microToInput(f0.rateMicro) : '',
     iof: bpsToInput(f0?.iofBps ?? DEFAULT_IOF_BPS),
   });
   const [rateInfo, setRateInfo] = useState<{ busy?: boolean; text?: string }>({});

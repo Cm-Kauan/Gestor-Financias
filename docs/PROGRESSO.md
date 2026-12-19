@@ -1,17 +1,26 @@
 # Progresso do projeto
 
 Última atualização: 2026-12-19
-Fase atual: 6 — Relatórios e gráficos (concluída nesta sessão)
-Estado: app web instalável com lançamentos, contas, recorrências, cartões (com estorno, anuidade e compra internacional), investimentos com cotação automática, relatórios e gráficos.
+Fase atual: 7 — Imagens (concluída nesta sessão; falta testar com uma chave real)
+Estado: app web instalável com lançamentos, contas, recorrências, cartões (com estorno, anuidade e compra internacional), investimentos com cotação automática, relatórios, gráficos e leitura de imagens.
 
 ## ▶ Para retomar
 
 1. Abrir a pasta `Documents\projects\controle_financia` e rodar `npm install` (só se mudou de computador) e `npm run dev`.
 2. Criar a chave gratuita em https://brapi.dev/dashboard e colar em **Configurações → Cotações**. Sem ela, só PETR4, VALE3, ITUB4 e MGLU3 atualizam; as demais aceitam "Informar preço".
-3. Próxima etapa: **Fase 7 — Imagens**. Antes de começar, decidir se as imagens ficam guardadas e quem faz a leitura delas.
+3. Para ler imagens: criar uma chave em https://platform.claude.com/settings/keys (só para este app, com limite de gasto baixo) e colar em **Configurações → Leitura de imagens**. Depois, testar com alguns prints e conferir valores e datas.
+   Próxima etapa: **Fase 8 — Sugestões, alertas e automação**. Antes de começar, decidir que alertas você quer e se haverá notificação fora do app.
 4. Pendência sua fora do código: deixar o repositório **privado** no GitHub (Settings → Danger Zone → Change visibility).
 
 ## Concluído
+
+### Sessão 6 (2026-12-19) — Fase 7: Imagens
+
+- **Área Imagens:** adicionar prints, fotos, notas, extratos e faturas (arquivo, câmera ou colar). O Claude sugere os lançamentos; você revisa cada um no formulário, com o trecho lido e os campos duvidosos ao lado, e só então confirma. Também dá para lançar à mão olhando a imagem, sem chave.
+- **Proteções:** aviso de possível duplicata, campo não lido fica vazio (nunca é completado), moeda estrangeira não entra como real, pagamento de fatura vai para a área Cartões.
+- **Rastro:** o lançamento mostra "De imagem". Se for excluído, a sugestão volta para revisão.
+- **Guarda:** 30 dias no aparelho, contados do fim da revisão; excluir a qualquer momento.
+- Regras em D-012. O esquema de dados continua v4 (só um campo opcional novo).
 
 ### Sessão 5 (2026-12-19) — Fase 6: Relatórios e gráficos
 
@@ -49,23 +58,23 @@ Contas com saldo inicial e arquivamento; recorrências (confirmar/ajustar/pular)
 
 Plataforma (D-001), domínio em centavos, Visão geral, Entradas e saídas, Configurações, PWA.
 
-## Verificações executadas e resultado (sessão 5)
+## Verificações executadas e resultado (sessão 6)
 
-- `npm test`: 141 testes passando (antes 124). `npm run typecheck` e `npm run build`: sem erros.
-- Teste manual no Chrome com os dados de exemplo: a planilha do 4º trimestre (43 lançamentos) somou exatamente o resultado da tela; filtros, abertura de um mês pela tabela, leitura dos gráficos por ponteiro e teclado e gráficos sem dados funcionaram. A página não rola na horizontal em largura de celular (390px). Console sem erros.
-- Cores das séries conferidas com validador de daltonismo e contraste.
+- `npm test`: 175 testes passando (antes 141). `npm run typecheck` e `npm run build`: sem erros.
+- Teste manual no Chrome com um extrato fictício e respostas **simuladas** da API: revisar, confirmar, descartar, desfazer, cancelar leitura, duplicata, valor em dólar, campos não lidos, arquivo repetido ou inválido, recarregar a página, prazo vencido, apagar tudo. Nada foi lançado antes da confirmação. Sem rolagem horizontal em 390px.
+- A API real respondeu direto ao navegador e recusou uma chave inválida, que não foi salva.
+- **Não verificado na leitura de imagens:** nenhuma leitura real foi feita, por falta de chave. A qualidade da leitura e o custo por imagem ainda precisam ser medidos com prints seus.
 - **Não verificado:** cotação com uma chave real da brapi (só sem chave, com PETR4, e o erro de chave ausente); Simulador de iPhone/iPhone real e instalação na tela de início.
 
 ## Decisões pendentes do usuário
 
 - Publicação do app (para publicar: Netlify, Vercel ou Cloudflare Pages).
-- Pendências anteriores: significado de "Claude Duet", retenção de imagens (Fase 7), notificações externas (Fase 8).
+- Pendências anteriores: significado de "Claude Duet", notificações externas (Fase 8).
 
 ## Pendências técnicas
 
 - Arquivar categorias sem perder histórico.
 - Testes de interface automatizados (hoje: domínio e dados; interface testada manualmente).
-- Avaliar IndexedDB antes da Fase 7 (imagens).
 - Lembrete periódico para exportar a cópia.
 
 ## Riscos conhecidos
@@ -77,4 +86,4 @@ Plataforma (D-001), domínio em centavos, Visão geral, Entradas e saídas, Conf
 
 ## Próximo incremento
 
-Fase 7 — Imagens: receber prints e comprovantes e transformar em lançamentos sugeridos, sempre com revisão antes de salvar.
+Fase 8 — Sugestões, alertas e automação: avisos explicáveis (com os dados que os justificam) e categorias que aprendem com as suas correções, sempre com sua aprovação.

@@ -3,7 +3,9 @@ import { accountBalances } from '../../domain/ledger';
 import { parseSignedMoneyToMinor, signedMinorToInput } from '../../domain/money';
 import type { AccountKind, CategoryKind, FinanceData } from '../../domain/types';
 import { exportJson, parseBackup } from '../../data/backup';
+import { checkKey, loadClaudeKey, saveClaudeKey } from '../../data/extractor';
 import type { Finance } from '../../data/useFinance';
+import type { Images } from '../../data/useImages';
 import { clearMarketPrefs, loadMarketPrefs, saveMarketPrefs, type MarketPrefs } from '../../data/useMarket';
 import { Signed } from '../components/Amount';
 import { ConfirmButton } from '../components/ConfirmButton';
@@ -166,7 +168,60 @@ function QuotesSection() {
   );
 }
 
-function DataSection({ finance, onReset }: { finance: Finance; onReset: () => void }) {
+function ClaudeSection() {
+  const toast = useToast();
+  const [saved, setSaved] = useState(() => loadClaudeKey() !== null);
+  const [key, setKey] = useState('');
+  const [status, setStatus] = useState<{ busy?: boolean; error?: string }>({});
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const k = key.trim();
+    if (!/^sk-ant-[\x21-\x7e]+$/.test(k) || k.startsWith('sk-ant-admin')) {
+      setStatus({ error: 'Cole uma chave de API comum, que começa com “sk-ant-”.' });
+      return;
+    }
+    setStatus({ busy: true });
+    const error = await checkKey(k);
+    if (error) { setStatus({ error: `Não salvei a chave. ${error}` }); return; }
+    if (!saveClaudeKey(k)) { setStatus({ error: 'O navegador não deixou salvar a chave.' }); return; }
+    setStatus({});
+    setSaved(true);
+    setKey('');
+    toast({ text: 'Chave conferida e salva neste navegador.' });
+  }
+
+  return (
+    <section className="card" aria-labelledby="st-claude">
+      <header><h2 id="st-claude">Leitura de imagens</h2></header>
+      <p className="muted" style={{ marginBottom: 12 }}>
+        O Claude lê seus prints e comprovantes com uma chave de API sua
+        (<a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">criar a chave</a>).
+        O uso é cobrado na sua conta da API, por leitura. Crie uma chave só para este app e defina um limite de gasto baixo no site.
+        Nada é enviado até você tocar em “Ler com o Claude”.
+      </p>
+      <form className="form-grid" noValidate onSubmit={(e) => void save(e)}>
+        <div>
+          <label htmlFor="cl-key">Chave do Claude {saved ? '(já há uma salva)' : '(nenhuma salva)'}</label>
+          <input id="cl-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)}
+            placeholder={saved ? 'Cole outra para trocar' : 'Cole a chave aqui'}
+            aria-invalid={status.error ? true : undefined} aria-describedby={status.error ? 'cl-err' : 'cl-hint'} />
+          {status.error
+            ? <p className="field-error" id="cl-err" role="alert"><span aria-hidden="true">⚠</span> {status.error}</p>
+            : <p className="small muted" id="cl-hint" style={{ marginTop: 4 }}>Fica só neste navegador e não vai na cópia exportada. Quem usar este navegador também consegue usá-la.</p>}
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="submit" className="btn-primary" disabled={status.busy}>{status.busy ? 'Conferindo…' : 'Salvar chave'}</button>
+          {saved && <button type="button" className="btn-secondary" onClick={() => {
+            if (saveClaudeKey(null)) { setSaved(false); toast({ text: 'Chave removida.' }); } else toast({ text: 'O navegador não deixou remover a chave.' });
+          }}>Remover chave</button>}
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function DataSection({ finance, images, onReset }: { finance: Finance; images: Images; onReset: () => void }) {
   const { data } = finance;
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -201,7 +256,8 @@ function DataSection({ finance, onReset }: { finance: Finance; onReset: () => vo
     <section className="card" aria-labelledby="st-data">
       <header><h2 id="st-data">Seus dados</h2></header>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Tudo fica salvo só neste navegador, neste aparelho. Só a consulta de cotações usa a internet, e ela não leva seus valores.
+        Tudo fica salvo só neste navegador, neste aparelho. A internet é usada em dois casos: cotações, que não levam seus valores, e imagens que você mandar o Claude ler.
+        As imagens não entram na cópia exportada.
         Limpar os dados do navegador apaga os lançamentos — exporte uma cópia de vez em quando.
       </p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -218,7 +274,7 @@ function DataSection({ finance, onReset }: { finance: Finance; onReset: () => vo
             Carregar dados de exemplo
           </button>
         )}
-        <ConfirmButton confirmLabel="Confirmar: apagar tudo" onConfirm={() => { finance.resetAll(); clearMarketPrefs(); onReset(); toast({ text: 'Todos os dados foram apagados.' }); }}>
+        <ConfirmButton confirmLabel="Confirmar: apagar tudo" onConfirm={() => { finance.resetAll(); clearMarketPrefs(); saveClaudeKey(null); void images.clear(); onReset(); toast({ text: 'Todos os dados foram apagados.' }); }}>
           Apagar todos os dados
         </ConfirmButton>
       </div>
@@ -318,15 +374,16 @@ function CategoriesSection({ finance }: { finance: Finance }) {
   );
 }
 
-export function Settings({ finance }: { finance: Finance }) {
+export function Settings({ finance, images }: { finance: Finance; images: Images }) {
   const [resets, setResets] = useState(0);
   return (
     <>
       <div className="page-header"><h1>Configurações</h1></div>
       <AccountsSection finance={finance} />
       <CategoriesSection finance={finance} />
-      <QuotesSection key={resets} />
-      <DataSection finance={finance} onReset={() => setResets((n) => n + 1)} />
+      <QuotesSection key={`q${resets}`} />
+      <ClaudeSection key={`c${resets}`} />
+      <DataSection finance={finance} images={images} onReset={() => setResets((n) => n + 1)} />
     </>
   );
 }
