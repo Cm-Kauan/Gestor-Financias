@@ -1,4 +1,4 @@
-import type { Currency } from './types';
+import type { Currency, ForeignCurrency } from './types';
 
 /**
  * Converte texto digitado (formato brasileiro ou com ponto decimal) em centavos.
@@ -32,7 +32,7 @@ export function parseMoneyToMinor(input: string): number | null {
 const formatters = new Map<string, Intl.NumberFormat>();
 
 /** Formata centavos para exibição, ex.: 123456 -> "R$ 1.234,56". */
-export function formatMinor(minor: number, currency: Currency = 'BRL'): string {
+export function formatMinor(minor: number, currency: Currency | ForeignCurrency = 'BRL'): string {
   let f = formatters.get(currency);
   if (!f) {
     f = new Intl.NumberFormat('pt-BR', { style: 'currency', currency });
@@ -67,3 +67,53 @@ export function signedMinorToInput(minor: number): string {
   if (minor === 0) return '0,00';
   return (minor < 0 ? '-' : '') + minorToInput(Math.abs(minor));
 }
+
+/** a × b ÷ d com inteiros exatos (BigInt), arredondando a metade para cima. Só para valores ≥ 0. */
+export function mulDiv(a: number, b: number, d: number): number {
+  return Number((BigInt(a) * BigInt(b) * 2n + BigInt(d)) / (2n * BigInt(d)));
+}
+
+/**
+ * Texto -> milionésimos, com até 6 casas: "5,7713" -> 5771300.
+ * Como em dinheiro, "1.000" é mil. Em cotações (dotDecimal), "5.771" é cinco vírgula 771.
+ */
+export function parseMicro(input: string, dotDecimal = false): number | null {
+  let s = input.trim().replace(/^R\$\s*/i, '').replace(/\s/g, '');
+  if (s.includes(',')) {
+    if (!/^(\d{1,3}(\.\d{3})+|\d+),\d*$/.test(s)) return null;
+    s = s.replace(/\./g, '').replace(',', '.');
+  } else if (!dotDecimal && /^\d{1,3}(\.\d{3})+$/.test(s)) {
+    s = s.replace(/\./g, '');
+  }
+  const m = /^(\d{1,9})(?:\.(\d{0,6}))?$/.exec(s);
+  if (!m) return null;
+  const v = Number(m[1]) * 1_000_000 + Number((m[2] ?? '').padEnd(6, '0'));
+  return v > 0 ? v : null;
+}
+
+/** Milionésimos -> texto editável ("5,7713"). */
+export function microToInput(micro: number): string {
+  const frac = String(micro % 1_000_000).padStart(6, '0').replace(/0+$/, '');
+  return `${Math.trunc(micro / 1_000_000)}${frac && `,${frac}`}`;
+}
+
+/** Quantidade para exibição: 1500500000 -> "1.500,5". */
+export function formatMicro(micro: number, minDecimals = 0): string {
+  return (micro / 1_000_000).toLocaleString('pt-BR', { minimumFractionDigits: minDecimals, maximumFractionDigits: 6 });
+}
+
+/** Compra internacional em reais: valor × cotação, mais IOF (cada parte arredondada ao centavo). */
+export function foreignToBrl(amountMinor: number, rateMicro: number, iofBps: number): { baseMinor: number; iofMinor: number; totalMinor: number } {
+  const baseMinor = mulDiv(amountMinor, rateMicro, 1_000_000);
+  const iofMinor = mulDiv(baseMinor, iofBps, 10_000);
+  return { baseMinor, iofMinor, totalMinor: baseMinor + iofMinor };
+}
+
+/** "3,5" (por cento) -> 350. Aceita zero. */
+export function parsePercentToBps(input: string): number | null {
+  const s = input.trim().replace(/%$/, '').trim();
+  if (/^0+([,.]0*)?$/.test(s)) return 0;
+  const micro = parseMicro(s, true);
+  return micro === null ? null : Math.round(micro / 10_000);
+}
+export const bpsToInput = (bps: number): string => microToInput(bps * 10_000);

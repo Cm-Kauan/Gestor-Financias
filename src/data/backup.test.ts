@@ -16,6 +16,8 @@ describe('migrate', () => {
     expect(d.accounts[0]!.openingBalanceMinor).toBe(0);
     expect(d.recurrences).toEqual([]);
     expect(d.cards).toEqual([]);
+    expect(d.investments).toEqual([]);
+    expect(d.market).toEqual({ quotes: {}, cdi: null });
   });
   it('recusa versão mais nova que o app', () => {
     expect(() => migrate({ schemaVersion: SCHEMA_VERSION + 1, data: {} })).toThrow(/mais nova/);
@@ -68,6 +70,10 @@ describe('parseBackup', () => {
     expect(broken((d) => { d.data.transactions[0].accountId = 'nao-existe'; }).ok).toBe(false);
     expect(broken((d) => { d.data.transactions[1].id = d.data.transactions[0].id; }).ok).toBe(false);
     expect(broken((d) => { d.data.transactions[0].occurredAt = '2026-02-30'; }).ok).toBe(false);
+    expect(broken((d) => { d.data.investmentMoves[0].assetId = 'nao-existe'; }).ok).toBe(false);
+    expect(broken((d) => { d.data.investmentMoves[0].quantityMicro = 1.5; }).ok).toBe(false);
+    expect(broken((d) => { d.data.market.quotes['B3:PETR4'].priceMicro = -1; }).ok).toBe(false);
+    expect(broken((d) => { d.data.market.cdi = { from: 'x', rates: {} }; }).ok).toBe(false);
   });
 });
 

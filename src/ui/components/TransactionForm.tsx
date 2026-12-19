@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { cycleFor, planInstallments } from '../../domain/cards';
 import { formatDate, formatMonthShort, isValidIsoDate, todayIso } from '../../domain/dates';
-import { formatMinor, minorToInput, parseMoneyToMinor } from '../../domain/money';
-import type { FinanceData, TransactionType } from '../../domain/types';
-import { MAX_INSTALLMENTS, validateTransaction } from '../../domain/validation';
+import { bpsToInput, foreignToBrl, formatMinor, microToInput, minorToInput, parseMicro, parseMoneyToMinor, parsePercentToBps } from '../../domain/money';
+import type { FinanceData, ForeignCurrency, TransactionType } from '../../domain/types';
+import { FOREIGN_CURRENCIES, MAX_INSTALLMENTS, validateTransaction } from '../../domain/validation';
+import { fetchFx, MarketError } from '../../data/market';
 import type { TxDraft } from '../../data/useFinance';
 import { typeLabel } from './TypePill';
 
@@ -11,6 +12,9 @@ type Errors = ReturnType<typeof validateTransaction>;
 
 /** O campo "Pago com" guarda conta ou cartão: "acc:<id>" ou "card:<id>". */
 const encode = (d: Partial<TxDraft>) => (d.cardId ? `card:${d.cardId}` : d.accountId ? `acc:${d.accountId}` : '');
+
+/** IOF de compra internacional no cartão: 3,5% (Decreto 12.499/2025). Editável: há bancos que isentam. */
+const DEFAULT_IOF_BPS = 350;
 
 export function TransactionForm({
   data,
@@ -48,6 +52,16 @@ export function TransactionForm({
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '');
   const [installments, setInstallments] = useState(initial?.installmentCount ?? 1);
   const [repeat, setRepeat] = useState(false);
+  const refund = initial?.refund === true;
+  const f0 = initial?.foreign;
+  const [foreignOn, setForeignOn] = useState(f0 !== undefined);
+  const [fx, setFx] = useState({
+    currency: (f0?.currency ?? 'USD') as ForeignCurrency,
+    amount: f0 ? minorToInput(f0.amountMinor) : '',
+    rate: f0 ? microToInput(f0.rateMicro) : '',
+    iof: bpsToInput(f0?.iofBps ?? DEFAULT_IOF_BPS),
+  });
+  const [rateInfo, setRateInfo] = useState<{ busy?: boolean; text?: string }>({});
   const [errors, setErrors] = useState<Errors>({});
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -69,6 +83,38 @@ export function TransactionForm({
   }, [type]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const parsed = parseMoneyToMinor(amount);
+  const useForeign = Boolean(card && foreignOn && !refund);
+  const readFx = (v: typeof fx) => ({ amountMinor: parseMoneyToMinor(v.amount) ?? 0, rateMicro: parseMicro(v.rate, true) ?? 0, iofBps: parsePercentToBps(v.iof) ?? -1 });
+  const converted = (v: typeof fx) => {
+    const r = readFx(v);
+    return r.amountMinor > 0 && r.rateMicro > 0 && r.iofBps >= 0 ? foreignToBrl(r.amountMinor, r.rateMicro, r.iofBps) : null;
+  };
+  const conv = useForeign ? converted(fx) : null;
+  /** Mudou algo na moeda: recalcula o valor em reais (que continua editável). */
+  function changeFx(patch: Partial<typeof fx>) {
+    const next = { ...fx, ...patch };
+    setFx(next);
+    const c = converted(next);
+    if (c) setAmount(minorToInput(c.totalMinor));
+  }
+  async function loadRate() {
+    const today = todayIso();
+    const asked = fx.currency;
+    setRateInfo({ busy: true });
+    try {
+      const q = await fetchFx(asked, isValidIsoDate(date) && date < today ? date : today);
+      setFx((cur) => {
+        if (cur.currency !== asked) return cur;
+        const next = { ...cur, rate: microToInput(q.priceMicro) };
+        const c = converted(next);
+        if (c) setAmount(minorToInput(c.totalMinor));
+        return next;
+      });
+      setRateInfo({ text: `PTAX de venda de ${formatDate(q.asOf)}, Banco Central.` });
+    } catch (e) {
+      setRateInfo({ text: e instanceof MarketError ? e.message : 'Não consegui buscar a cotação.' });
+    }
+  }
   const plan = card && parsed && isValidIsoDate(date) ? planInstallments(card, parsed, date, installments) : null;
 
   function submit(e: FormEvent) {
@@ -81,6 +127,8 @@ export function TransactionForm({
       accountId: card ? undefined : accountId,
       cardId: card?.id,
       installmentCount: card ? installments : undefined,
+      refund: refund ? true : undefined,
+      foreign: useForeign ? { currency: fx.currency, ...readFx(fx) } : undefined,
       toAccountId: type === 'transferencia' ? toAccountId : undefined,
       categoryId: type === 'transferencia' ? undefined : categoryId,
     };
@@ -129,14 +177,14 @@ export function TransactionForm({
         )}
 
         <div>
-          <label htmlFor={`${uid}-amount`}>{card && installments > 1 ? 'Valor total da compra (R$)' : 'Valor (R$)'}</label>
+          <label htmlFor={`${uid}-amount`}>{refund ? 'Valor estornado (R$)' : useForeign ? 'Valor final em reais (R$)' : card && installments > 1 ? 'Valor total da compra (R$)' : 'Valor (R$)'}</label>
           <input ref={amountRef} {...fieldProps('amount')} inputMode="decimal" autoComplete="off" placeholder="0,00"
             value={amount} onChange={(e) => setAmount(e.target.value)} />
           {err('amount')}
         </div>
 
         <div>
-          <label htmlFor={`${uid}-date`}>{card ? 'Data da compra' : 'Data'}</label>
+          <label htmlFor={`${uid}-date`}>{refund ? 'Data do estorno' : card ? 'Data da compra' : 'Data'}</label>
           <input type="date" {...fieldProps('date')} value={date} onChange={(e) => setDate(e.target.value)} />
           {err('date')}
         </div>
@@ -150,13 +198,13 @@ export function TransactionForm({
         </div>
 
         <div>
-          <label htmlFor={`${uid}-account`}>{type === 'receita' ? 'Entrou na conta' : type === 'transferencia' ? 'Saiu da conta' : 'Pago com'}</label>
+          <label htmlFor={`${uid}-account`}>{type === 'receita' ? 'Entrou na conta' : type === 'transferencia' ? 'Saiu da conta' : refund ? 'Cartão' : 'Pago com'}</label>
           <select {...fieldProps('account')} value={source} onChange={(e) => setSource(e.target.value)}>
             {type === 'despesa' && cards.length > 0 ? (
               <>
-                <optgroup label="Contas">
+                {!refund && <optgroup label="Contas">
                   {accounts.map((a) => <option key={a.id} value={`acc:${a.id}`}>{a.name}{a.archivedAt ? ' (arquivada)' : ''}</option>)}
-                </optgroup>
+                </optgroup>}
                 <optgroup label="Cartões de crédito">
                   {cards.map((c) => <option key={c.id} value={`card:${c.id}`}>{c.name}{c.archivedAt ? ' (arquivado)' : ''}</option>)}
                 </optgroup>
@@ -189,7 +237,49 @@ export function TransactionForm({
           </div>
         )}
 
-        {card && allowInstallments && (
+        {card && !refund && (
+          <div className="full">
+            <div className="check-row">
+              <input type="checkbox" id={`${uid}-fx`} checked={foreignOn} onChange={(e) => setForeignOn(e.target.checked)} />
+              <label htmlFor={`${uid}-fx`} style={{ margin: 0 }}>Compra em outra moeda</label>
+            </div>
+            {foreignOn && (
+              <fieldset className="form-grid" style={{ marginTop: 12 }}>
+                <legend className="sr-only">Compra em outra moeda</legend>
+                <div>
+                  <label htmlFor={`${uid}-fxcur`}>Moeda</label>
+                  <select id={`${uid}-fxcur`} value={fx.currency}
+                    onChange={(e) => { changeFx({ currency: e.target.value as ForeignCurrency, rate: '' }); setRateInfo({}); }}>
+                    {FOREIGN_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor={`${uid}-foreign`}>Valor em {fx.currency}</label>
+                  <input {...fieldProps('foreign')} inputMode="decimal" autoComplete="off" placeholder="0,00" value={fx.amount} onChange={(e) => changeFx({ amount: e.target.value })} />
+                  {err('foreign')}
+                </div>
+                <div>
+                  <label htmlFor={`${uid}-fxrate`}>Cotação (R$ por {fx.currency})</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input id={`${uid}-fxrate`} inputMode="decimal" autoComplete="off" value={fx.rate} onChange={(e) => { changeFx({ rate: e.target.value }); setRateInfo({}); }} />
+                    <button type="button" className="btn-secondary" disabled={rateInfo.busy} onClick={() => void loadRate()}>{rateInfo.busy ? 'Buscando…' : 'Buscar'}</button>
+                  </div>
+                  <p className="small muted" role="status" style={{ marginTop: 4 }}>{rateInfo.text}</p>
+                </div>
+                <div>
+                  <label htmlFor={`${uid}-fxiof`}>IOF (%)</label>
+                  <input id={`${uid}-fxiof`} inputMode="decimal" autoComplete="off" value={fx.iof} onChange={(e) => changeFx({ iof: e.target.value })} />
+                </div>
+                <p className="full small preview-line" aria-live="polite">
+                  {conv && <><strong>{formatMinor(conv.baseMinor)}</strong> + IOF {formatMinor(conv.iofMinor)} = <strong>{formatMinor(conv.totalMinor)}</strong>. </>}
+                  O banco costuma cobrar uma cotação um pouco maior. Quando a fatura chegar, ajuste o valor final em reais.
+                </p>
+              </fieldset>
+            )}
+          </div>
+        )}
+
+        {card && !refund && allowInstallments && (
           <div>
             <label htmlFor={`${uid}-installments`}>Parcelas</label>
             <select {...fieldProps('installments')} value={installments} onChange={(e) => setInstallments(Number(e.target.value))}>
@@ -208,7 +298,7 @@ export function TransactionForm({
                 {plan.length > 1
                   ? <>{plan.length}× de <strong>{formatMinor(plan[1]!.amountMinor)}</strong>{plan[0]!.amountMinor !== plan[1]!.amountMinor && <> (1ª de {formatMinor(plan[0]!.amountMinor)})</>}. </>
                   : null}
-                {plan.length > 1 ? '1ª parcela' : 'Entra'} na fatura de <strong>{formatMonthShort(plan[0]!.statementMonth)}</strong>, que vence em {formatDate(cycleFor(card, plan[0]!.statementMonth).dueDate)}
+                {plan.length > 1 ? '1ª parcela' : refund ? 'Abate' : 'Entra'} na fatura de <strong>{formatMonthShort(plan[0]!.statementMonth)}</strong>, que vence em {formatDate(cycleFor(card, plan[0]!.statementMonth).dueDate)}
                 {plan.length > 1 && <>; última em {formatMonthShort(plan[plan.length - 1]!.statementMonth)}</>}.
               </>
             ) : (

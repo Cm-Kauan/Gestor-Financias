@@ -1,21 +1,25 @@
 # Progresso do projeto
 
-Última atualização: 2026-12-16  
-Fase atual: 4 — Cartões (concluída nesta sessão)  
-Estado: app web instalável com lançamentos, contas, recorrências, cartões e faturas, sobre dados fictícios.
+Última atualização: 2026-12-19
+Fase atual: 5 — Investimentos e moedas (concluída nesta sessão)
+Estado: app web instalável com lançamentos, contas, recorrências, cartões (com estorno, anuidade e compra internacional) e investimentos com cotação automática.
 
-## ▶ Para retomar (parada em 2026-12-16)
+## ▶ Para retomar
 
 1. Abrir a pasta `Documents\projects\controle_financia` e rodar `npm install` (só se mudou de computador) e `npm run dev`.
-2. Responder às duas perguntas que travam a **Fase 5 — Investimentos**:
-   - Ações, FIIs e CDI serão cadastrados **manualmente** ou com **cotação automática**?
-   - Se automático: aceita que o app consulte um serviço de cotações na internet? (Hoje nenhum dado sai do aparelho.)
-3. Pendências suas fora do código: deixar o repositório **privado** no GitHub (Settings → Danger Zone → Change visibility) e, se quiser, testar no Mac pelo Simulador (passo a passo no README).
-4. Opcional para a Fase 4: decidir se estorno/crédito na fatura, anuidade e compras internacionais entram agora.
-
-Último commit desta etapa: fase 4 (cartões). Testes: 91 passando; build sem erros.
+2. Criar a chave gratuita em https://brapi.dev/dashboard e colar em **Configurações → Cotações**. Sem ela, só PETR4, VALE3, ITUB4 e MGLU3 atualizam; as demais aceitam "Informar preço".
+3. Próxima etapa: **Fase 6 — Relatórios e gráficos** (não depende de decisão sua para começar).
+4. Pendência sua fora do código: deixar o repositório **privado** no GitHub (Settings → Danger Zone → Change visibility).
 
 ## Concluído
+
+### Sessão 4 (2026-12-19) — Cartões completos e Fase 5: Investimentos
+
+- **Cartões:** estorno/crédito (com sobra passando para a próxima fatura), anuidade a confirmar todo ano, compra em outra moeda com cotação PTAX e IOF. Regras em D-008.
+- **Investimentos:** ações/ETFs/BDRs, FIIs, renda fixa no CDI, moeda estrangeira e "outro"; compras, vendas, proventos, desdobramentos e saldo informado; custo médio, resultado, histórico com editar/excluir/desfazer. Regras em D-010.
+- **Cotações automáticas:** Banco Central (CDI e câmbio) e brapi.dev (ações e FIIs), sempre com fonte e data. O que sai do aparelho está em D-009.
+- **Visão geral:** bloco Investimentos e aportes do mês à parte. Aportes e proventos aparecem em Entradas e saídas.
+- Esquema v4 com migração automática; a cópia de segurança valida os investimentos.
 
 ### Sessão 3 (2026-12-16) — Fase 4: Cartões
 
@@ -38,23 +42,19 @@ Contas com saldo inicial e arquivamento; recorrências (confirmar/ajustar/pular)
 
 Plataforma (D-001), domínio em centavos, Visão geral, Entradas e saídas, Configurações, PWA.
 
-## Verificações executadas e resultado (sessão 3)
+## Verificações executadas e resultado (sessão 4)
 
-- `npm test`: 91 testes passando (antes 62). Novos: ciclo da fatura (vencimento no mesmo mês/no seguinte, fechamento dia 31 em fevereiro), em qual fatura cai a compra (véspera, dia do fechamento, virada do ano), divisão das parcelas com soma exata, parcelas a partir do dia 31, status da fatura (aberta, fechada, parcial, vencida, paga), fatura a pagar, limite, próximas faturas, **compra não conta duas vezes** (despesa na compra, pagamento não é despesa, conta só muda no pagamento), validação de cartão e de compra parcelada, migração e coerência dos dados de exemplo.
-- `npm run typecheck` e `npm run build`: sem erros.
-- Teste manual no navegador (Chrome, 1280px e 390px): compra de R$ 1.000 em 3× gerou 333,34 + 333,33 + 333,33 em jan/fev/mar com prévia correta; edição para R$ 900 em 2× refez as parcelas; excluir removeu as 2 parcelas e desfazer devolveu; compra em 25/11 caiu na fatura de dez (vencida) sem mexer no saldo da conta; pagamento acima do devido foi recusado; R$ 50 + R$ 150 quitaram a fatura e tiraram exatamente R$ 200 da conta; remover exemplos manteve o cartão que tinha compras reais. Sem rolagem horizontal no celular; console sem erros.
-- Bug encontrado e corrigido no teste: em "Últimos do mês", pagamento de fatura aparecia como "Conta corrente → undefined".
-- **Não verificado:** Simulador de iPhone/iPhone real e instalação na tela de início.
+- `npm test`: 124 testes passando (antes 91). `npm run typecheck` e `npm run build`: sem erros.
+- Teste manual no Chrome, com consultas reais: PETR4, dólar, euro e CDI atualizaram com data e fonte; o CDB de exemplo bateu com a conta feita à parte (R$ 5.118,16). Compra de R$ 850 e venda de R$ 360 de um FII tiraram R$ 490 da conta sem mudar entradas e saídas; venda acima da posição e exclusão de compra já vendida foram recusadas. Compra de US$ 20 virou R$ 117,59 com IOF, e o estorno devolveu a fatura ao valor anterior; anuidade de R$ 120 em 3× caiu em jan, fev e mar. Cópia exportada e restaurada voltou idêntica e sem a chave; dados v3 migraram sem alterar lançamentos e cartões. Sem rolagem horizontal em 390px. No console, só os 401 e 404 esperados (FII sem chave; CDI sem dia útil no período).
+- **Não verificado:** cotação com uma chave real da brapi (só sem chave, com PETR4, e o erro de chave ausente); Simulador de iPhone/iPhone real e instalação na tela de início.
 
 ## Decisões pendentes do usuário
 
-- Publicação do app (o repositório deve ficar privado; para publicar: Netlify, Vercel ou Cloudflare Pages).
-- Estornos e créditos na fatura, anuidade e compras internacionais: entram agora ou depois?
-- Pendências anteriores: significado de "Claude Duet", retenção de imagens, fontes de câmbio/cotações, investimentos manuais ou por corretora, notificações externas.
+- Publicação do app (para publicar: Netlify, Vercel ou Cloudflare Pages).
+- Pendências anteriores: significado de "Claude Duet", retenção de imagens (Fase 7), notificações externas (Fase 8).
 
 ## Pendências técnicas
 
-- Estorno/crédito na fatura (hoje só compras e pagamentos).
 - Arquivar categorias sem perder histórico.
 - Testes de interface automatizados (hoje: domínio e dados; interface testada manualmente).
 - Avaliar IndexedDB antes da Fase 7 (imagens).
@@ -63,9 +63,10 @@ Plataforma (D-001), domínio em centavos, Visão geral, Entradas e saídas, Conf
 ## Riscos conhecidos
 
 - Dados ficam só no navegador; cada endereço (localhost, IP da rede, site publicado, Simulador) tem seus próprios dados. Use exportar/restaurar.
-- Valores de fatura dependem do que foi lançado aqui; o app não lê a fatura do banco. Divergências precisam ser conferidas manualmente.
-- Integração externa continua desativada até definir dados, consentimento e retenção.
+- Valores de fatura dependem do que foi lançado aqui; divergências com o banco precisam ser conferidas manualmente.
+- A brapi é um serviço de terceiros: preço, limite ou regras do plano gratuito podem mudar. "Informar preço" continua funcionando sem ela.
+- O valor da renda fixa é estimativa bruta; confira com o banco e use "Informar saldo atual".
 
 ## Próximo incremento
 
-Fase 5 — Investimentos e moedas: posições em ações, FIIs e CDI, aportes, avaliações com data e fonte, e câmbio. Antes de começar, decidir: cadastro manual ou automático, e qual fonte de cotações (ver pendências).
+Fase 6 — Relatórios e gráficos: visões mensal, trimestral, semestral e anual, com totais rastreáveis aos lançamentos e alternativa em tabela.

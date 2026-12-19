@@ -1,6 +1,6 @@
 import { cycleFor, planInstallments, statementFor, statementMonthForDate } from '../domain/cards';
 import { daysInMonth, monthOf, shiftMonth, todayIso } from '../domain/dates';
-import type { Account, Category, CreditCard, FinanceData, Recurrence, Transaction } from '../domain/types';
+import type { Account, Category, CreditCard, FinanceData, InvestmentAsset, InvestmentMove, Recurrence, Transaction } from '../domain/types';
 
 export const defaultAccounts: Account[] = [
   { id: 'acc-corrente', name: 'Conta corrente', kind: 'corrente', currency: 'BRL', openingBalanceMinor: 0 },
@@ -25,7 +25,10 @@ export const defaultCategories: Category[] = [
 
 /** Dados vazios: só contas e categorias padrão. */
 export function emptyData(): FinanceData {
-  return { accounts: defaultAccounts, categories: defaultCategories, transactions: [], recurrences: [], cards: [] };
+  return {
+    accounts: defaultAccounts, categories: defaultCategories, transactions: [], recurrences: [], cards: [],
+    investments: [], investmentMoves: [], market: { quotes: {}, cdi: null },
+  };
 }
 
 const DEMO_CARD: CreditCard = {
@@ -159,6 +162,26 @@ export function demoData(now: Date = new Date()): FinanceData {
       createdAt: stamp,
     }));
 
+  // Investimentos FICTÍCIOS, sem conta de origem para não mexer nos saldos. Preços de exemplo até a 1ª atualização.
+  const investments: InvestmentAsset[] = [
+    { id: 'demo-inv-acao', kind: 'acao', name: 'PETR4 (exemplo)', ticker: 'PETR4', source: 'demo' },
+    { id: 'demo-inv-cdi', kind: 'cdi', name: 'CDB 100% do CDI (exemplo)', cdiBps: 10000, source: 'demo' },
+    { id: 'demo-inv-usd', kind: 'moeda', name: 'Dólar (exemplo)', ticker: 'USD', source: 'demo' },
+  ];
+  const buy = (id: string, assetId: string, amountMinor: number, units?: number): InvestmentMove => ({
+    id, assetId, type: 'compra', date: `${start}-10`, amountMinor, quantityMicro: units === undefined ? undefined : units * 1_000_000, source: 'demo', createdAt: stamp,
+  });
+  const investmentMoves = [
+    buy('demo-mv-acao', 'demo-inv-acao', 76000, 20),
+    buy('demo-mv-cdi', 'demo-inv-cdi', 500000),
+    buy('demo-mv-usd', 'demo-inv-usd', 110000, 200),
+  ];
+  const demoQuote = (priceMicro: number) => ({ priceMicro, asOf: today, fetchedAt: stamp, source: 'demo' as const });
+
   // Sem saldo inicial de exemplo: ao remover os exemplos, nada fictício pode ficar para trás.
-  return { accounts: defaultAccounts, categories: defaultCategories, transactions, recurrences, cards: [DEMO_CARD] };
+  return {
+    accounts: defaultAccounts, categories: defaultCategories, transactions, recurrences, cards: [DEMO_CARD],
+    investments, investmentMoves,
+    market: { quotes: { 'B3:PETR4': demoQuote(40_000_000), 'FX:USD': demoQuote(5_700_000) }, cdi: null },
+  };
 }

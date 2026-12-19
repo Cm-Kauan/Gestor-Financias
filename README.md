@@ -2,7 +2,7 @@
 
 Aplicativo pessoal para acompanhar gastos, cartões de crédito, investimentos e alertas, com análise automatizada assistida por Claude.
 
-É um **web app instalável** (PWA): roda no navegador do computador e no iPhone (Safari → Compartilhar → *Adicionar à Tela de Início*). Os dados ficam **somente no aparelho**; nada é enviado a servidores.
+É um **web app instalável** (PWA): roda no navegador do computador e no iPhone (Safari → Compartilhar → *Adicionar à Tela de Início*). Os dados ficam **somente no aparelho**. A única consulta à internet é a de cotações, que envia só o código do ativo, a moeda ou o período, nunca seus valores.
 
 ## Como rodar
 
@@ -50,6 +50,10 @@ Para simular só o tamanho da tela no computador: no Chrome, `F12` → ícone de
 
 Na primeira abertura o app carrega **dados fictícios** de exemplo. Remova em *Configurações → Remover dados de exemplo*.
 
+## Cotações
+
+CDI e câmbio vêm do Banco Central, sem cadastro. Para ações e FIIs, crie uma chave gratuita em [brapi.dev](https://brapi.dev/dashboard) e cole em *Configurações → Cotações*. Ela fica só no navegador e não vai na cópia exportada: **nunca** coloque a chave neste repositório. Em outro aparelho, é preciso colar de novo.
+
 ## Estrutura
 
 ```text
@@ -66,7 +70,7 @@ docs/          Planejamento, requisitos, decisões e progresso.
 
 ## Estado atual
 
-Fases 2, 3 e 4 concluídas: **Entradas e saídas** com lançamentos, categorias, transferências e **recorrências** (sempre com confirmação); **contas** com saldo inicial; **cartões de crédito** com faturas, parcelas, limite e pagamento (a compra é a despesa; o pagamento não conta de novo); despesas do mês por categoria; **exportar e restaurar** cópia dos dados. Investimentos, imagens, relatórios e gráficos aparecem no menu como "em breve". Detalhes em [docs/PROGRESSO.md](docs/PROGRESSO.md).
+Fases 2 a 5 concluídas: **Entradas e saídas** com lançamentos, categorias, transferências e **recorrências** (sempre com confirmação); **contas** com saldo inicial; **cartões de crédito** com faturas, parcelas, limite e pagamento (a compra é a despesa; o pagamento não conta de novo); **estornos, anuidade e compras internacionais**; **investimentos** (ações, FIIs, CDI e moedas) com cotação automática, fonte e data; despesas do mês por categoria; **exportar e restaurar** cópia dos dados. Imagens, relatórios e gráficos aparecem no menu como "em breve". Detalhes em [docs/PROGRESSO.md](docs/PROGRESSO.md).
 
 ## Documentos do projeto
 

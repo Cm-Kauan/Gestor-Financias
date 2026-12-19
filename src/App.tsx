@@ -6,6 +6,7 @@ import { ErrorBoundary } from './ui/components/ErrorBoundary';
 import { ToastProvider } from './ui/components/Toast';
 import { Cards } from './ui/pages/Cards';
 import { ComingSoon } from './ui/pages/ComingSoon';
+import { Investments } from './ui/pages/Investments';
 import { Overview } from './ui/pages/Overview';
 import { Settings } from './ui/pages/Settings';
 import { Transactions } from './ui/pages/Transactions';
@@ -14,7 +15,7 @@ const routes = [
   { path: 'visao-geral', label: 'Visão geral' },
   { path: 'lancamentos', label: 'Entradas e saídas' },
   { path: 'cartoes', label: 'Cartões' },
-  { path: 'investimentos', label: 'Investimentos', soon: true },
+  { path: 'investimentos', label: 'Investimentos' },
   { path: 'imagens', label: 'Imagens', soon: true },
   { path: 'relatorios', label: 'Relatórios', soon: true },
   { path: 'graficos', label: 'Gráficos', soon: true },
@@ -53,7 +54,7 @@ export function App() {
     case 'lancamentos': page = <Transactions finance={finance} month={month} setMonth={setMonth} />; break;
     case 'configuracoes': page = <Settings finance={finance} />; break;
     case 'cartoes': page = <Cards finance={finance} />; break;
-    case 'investimentos': page = <ComingSoon title="Investimentos" phase="Fase 5" items={['Ações, FIIs e aplicações ligadas ao CDI', 'Aportes e avaliações com data e fonte', 'Câmbio e cotações com horário da última atualização']} />; break;
+    case 'investimentos': page = <Investments finance={finance} />; break;
     case 'imagens': page = <ComingSoon title="Imagens" phase="Fase 7" items={['Enviar print ou comprovante', 'Campos sugeridos com nível de confiança', 'Detecção de duplicatas', 'Nada é salvo sem sua confirmação']} />; break;
     case 'relatorios': page = <ComingSoon title="Relatórios" phase="Fase 6" items={['Mensal, trimestral, semestral e anual', 'Totais que batem com os lançamentos', 'Filtros por categoria e conta']} />; break;
     case 'graficos': page = <ComingSoon title="Gráficos" phase="Fase 6" items={['Fluxo de caixa mês a mês', 'Despesas por categoria ao longo do tempo', 'Patrimônio e investimentos', 'Sempre com tabela alternativa']} />; break;

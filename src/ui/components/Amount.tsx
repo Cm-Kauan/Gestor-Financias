@@ -5,9 +5,16 @@ const sign: Record<TransactionType, string> = { receita: '+', despesa: '−', tr
 const spoken: Record<TransactionType, string> = { receita: 'entrada de', despesa: 'saída de', transferencia: 'transferência de' };
 
 /** Valor com sinal em texto (não depende só da cor). */
-export function Amount({ minor, type, className = '' }: { minor: number; type?: TransactionType; className?: string }) {
+export function Amount({ minor, type, refund = false, className = '' }: { minor: number; type?: TransactionType; refund?: boolean; className?: string }) {
   const text = formatMinor(minor);
   if (!type) return <span className={`num ${className}`}>{text}</span>;
+  if (refund) {
+    return (
+      <span className={`num amount receita ${className}`}>
+        <span aria-hidden="true">+ {text}</span><span className="sr-only">estorno de {text}</span>
+      </span>
+    );
+  }
   return (
     <span className={`num amount ${type} ${className}`}>
       <span aria-hidden="true">{sign[type] && `${sign[type]} `}{text}</span>

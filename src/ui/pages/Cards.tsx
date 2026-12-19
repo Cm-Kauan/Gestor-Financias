@@ -1,16 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
-  cardUsage, cycleFor, openStatementMonth, statementFor, statementToPay, statusLabel, upcomingStatements, type Statement,
+  annualFeeDue, cardUsage, cycleFor, openStatementMonth, statementFor, statementToPay, statusLabel, upcomingStatements, type Statement,
 } from '../../domain/cards';
 import { formatDate, formatMonthShort, shiftMonth, todayIso } from '../../domain/dates';
 import { formatMinor, minorToInput, parseMoneyToMinor } from '../../domain/money';
-import type { CreditCard } from '../../domain/types';
+import type { CreditCard, Transaction } from '../../domain/types';
 import { validateCard } from '../../domain/validation';
-import type { CardInput, Finance } from '../../data/useFinance';
+import { purchaseGroup, type CardInput, type Finance, type TxDraft } from '../../data/useFinance';
 import { Amount } from '../components/Amount';
 import { TransactionForm } from '../components/TransactionForm';
 import { useToast } from '../components/Toast';
 
+const monthNames = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const days = Array.from({ length: 31 }, (_, i) => i + 1);
 
 function CardForm({ finance, editing, onDone }: { finance: Finance; editing?: CreditCard; onDone: (id?: string) => void }) {
@@ -21,13 +22,19 @@ function CardForm({ finance, editing, onDone }: { finance: Finance; editing?: Cr
   const [dueDay, setDueDay] = useState(editing?.dueDay ?? 10);
   const [limit, setLimit] = useState(editing?.limitMinor ? minorToInput(editing.limitMinor) : '');
   const [payFrom, setPayFrom] = useState(editing?.payFromAccountId ?? accounts[0]?.id ?? '');
+  const fee0 = editing?.annualFee;
+  const [fee, setFee] = useState(fee0 ? minorToInput(fee0.amountMinor) : '');
+  const [feeMonth, setFeeMonth] = useState(fee0?.month ?? 1);
+  const [feeParts, setFeeParts] = useState(fee0?.installments ?? 1);
   const [errors, setErrors] = useState<ReturnType<typeof validateCard>>({});
   const toast = useToast();
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const limitMinor = limit.trim() === '' ? undefined : parseMoneyToMinor(limit) ?? -1;
-    const input: CardInput = { name: name.trim(), closingDay, dueDay, limitMinor, payFromAccountId: payFrom || undefined };
+    const annualFee = fee.trim() === '' ? undefined
+      : { amountMinor: parseMoneyToMinor(fee) ?? 0, month: feeMonth, installments: feeParts, skippedYears: fee0?.skippedYears ?? [] };
+    const input: CardInput = { name: name.trim(), closingDay, dueDay, limitMinor, payFromAccountId: payFrom || undefined, annualFee };
     const errs = validateCard(input, data, editing?.id);
     setErrors(errs);
     const first = Object.keys(errs)[0];
@@ -90,6 +97,28 @@ function CardForm({ finance, editing, onDone }: { finance: Finance; editing?: Cr
           </select>
           {er('payFrom')}
         </div>
+        <div>
+          <label htmlFor="card-annualFee">Anuidade, total do ano (R$, opcional)</label>
+          <input {...fp('annualFee')} inputMode="decimal" placeholder="Em branco = sem anuidade" value={fee} onChange={(e) => setFee(e.target.value)} />
+          {er('annualFee')}
+        </div>
+        {fee.trim() !== '' && (
+          <>
+            <div>
+              <label htmlFor="card-feeMonth">Mês da cobrança</label>
+              <select id="card-feeMonth" value={feeMonth} onChange={(e) => setFeeMonth(Number(e.target.value))}>
+                {monthNames.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="card-feeParts">Parcelas da anuidade</label>
+              <select id="card-feeParts" value={feeParts} onChange={(e) => setFeeParts(Number(e.target.value))}>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}×</option>)}
+              </select>
+            </div>
+            <p className="full small muted">Todo ano, nesse mês, a anuidade aparece aqui para você confirmar, ajustar ou pular.</p>
+          </>
+        )}
         <div className="form-actions full">
           <button type="button" className="btn-secondary" onClick={() => onDone()}>Cancelar</button>
           <button type="submit" className="btn-primary">{editing ? 'Salvar' : 'Criar cartão'}</button>
@@ -151,7 +180,13 @@ function PayForm({ finance, statement, onDone }: { finance: Finance; statement: 
   );
 }
 
-type Mode = { kind: 'none' } | { kind: 'newCard' } | { kind: 'editCard' } | { kind: 'purchase' } | { kind: 'pay'; statement: Statement };
+/** Estorno de uma compra: sugere o valor da compra inteira, mesmo parcelada. */
+const refundDraft = (cardId: string, from?: Transaction & { totalMinor?: number }): Partial<TxDraft> => ({
+  type: 'despesa', refund: true, cardId,
+  ...(from && { amountMinor: from.totalMinor ?? from.amountMinor, description: `Estorno: ${from.description}`.slice(0, 120), categoryId: from.categoryId }),
+});
+
+type Mode = { kind: 'none' } | { kind: 'newCard' } | { kind: 'editCard' } | { kind: 'purchase' } | { kind: 'refund'; from?: Transaction } | { kind: 'fee'; year: number } | { kind: 'pay'; statement: Statement };
 
 export function Cards({ finance }: { finance: Finance }) {
   const { data } = finance;
@@ -169,6 +204,7 @@ export function Cards({ finance }: { finance: Finance }) {
   const setMonth = (m: string) => card && setMonthByCard((s) => ({ ...s, [card.id]: m }));
   const statement = useMemo(() => (card ? statementFor(card, month, data.transactions, today) : null), [card, month, data.transactions, today]);
   const usage = card ? cardUsage(card, data.transactions) : null;
+  const feeYear = card ? annualFeeDue(card, data.transactions, today) : null;
   const upcoming = card ? upcomingStatements(card, data.transactions, today) : [];
   const catName = (id?: string) => data.categories.find((c) => c.id === id)?.name ?? 'Sem categoria';
   const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? 'Conta removida';
@@ -202,6 +238,7 @@ export function Cards({ finance }: { finance: Finance }) {
         {mode.kind === 'none' && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn-primary" onClick={() => setMode({ kind: 'purchase' })} disabled={!!card.archivedAt}>+ Compra no cartão</button>
+            <button type="button" className="btn-secondary" onClick={() => setMode({ kind: 'refund' })} disabled={!!card.archivedAt}>+ Estorno ou crédito</button>
             <button type="button" className="btn-secondary" onClick={() => setMode({ kind: 'newCard' })}>+ Novo cartão</button>
           </div>
         )}
@@ -233,6 +270,49 @@ export function Cards({ finance }: { finance: Finance }) {
             setMode({ kind: 'none' });
           }}
         />
+      )}
+
+      {mode.kind === 'refund' && (
+        <TransactionForm
+          key={mode.from?.id ?? 'refund'}
+          data={data}
+          title={`Estorno no ${card.name}`}
+          submitLabel="Registrar estorno"
+          lockType
+          note="O estorno diminui a fatura em que cair e o gasto da categoria no mês. Se passar do total da fatura, o crédito vai para a próxima."
+          initial={refundDraft(card.id, mode.from && { ...mode.from, totalMinor: purchaseGroup(data, mode.from).reduce((a, t) => a + t.amountMinor, 0) })}
+          onCancel={() => setMode({ kind: 'none' })}
+          onSubmit={(draft) => { finance.addTransaction(draft); toast({ text: 'Estorno registrado.' }); setMode({ kind: 'none' }); }}
+        />
+      )}
+      {mode.kind === 'fee' && card.annualFee && (
+        <TransactionForm
+          data={data}
+          title={`Anuidade ${mode.year} do ${card.name}`}
+          submitLabel="Confirmar anuidade"
+          lockType
+          note="Confira o valor e a data com a fatura do banco antes de confirmar."
+          initial={{
+            type: 'despesa', cardId: card.id, amountMinor: card.annualFee.amountMinor, installmentCount: card.annualFee.installments,
+            description: `Anuidade ${card.name} ${mode.year}`, categoryId: data.categories.find((x) => x.id === 'cat-outros')?.id,
+          }}
+          onCancel={() => setMode({ kind: 'none' })}
+          onSubmit={(draft) => { finance.addTransaction(draft, { annualFeeYear: mode.year }); toast({ text: 'Anuidade lançada.' }); setMode({ kind: 'none' }); }}
+        />
+      )}
+
+      {feeYear !== null && card.annualFee && mode.kind === 'none' && (
+        <div className="banner info" role="note">
+          <span>Anuidade de <strong>{feeYear}</strong>: {formatMinor(card.annualFee.amountMinor)}{card.annualFee.installments > 1 && ` em ${card.annualFee.installments}×`}. Ainda não foi lançada.</span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn-primary btn-sm" onClick={() => setMode({ kind: 'fee', year: feeYear })}>Conferir e lançar</button>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => {
+              const before = card.annualFee!;
+              finance.updateCard(card.id, { annualFee: { ...before, skippedYears: [...before.skippedYears, feeYear] } });
+              toast({ text: `Anuidade de ${feeYear} pulada.`, actionLabel: 'Desfazer', onAction: () => finance.updateCard(card.id, { annualFee: before }) });
+            }}>Pular este ano</button>
+          </span>
+        </div>
       )}
 
       {toPay && mode.kind === 'none' && (
@@ -318,7 +398,7 @@ export function Cards({ finance }: { finance: Finance }) {
         </div>
 
         <div className="tiles" style={{ marginBottom: 12 }}>
-          <div className="tile"><p className="label">Total</p><p className="value"><Amount minor={statement.totalMinor} /></p>
+          <div className="tile"><p className="label">Total</p><p className="value">{statement.totalMinor < 0 ? <><Amount minor={-statement.totalMinor} /> <span className="small">de crédito</span></> : <Amount minor={statement.totalMinor} />}</p>
             <p className="hint">Compras de {formatDate(c.periodStart)} a {formatDate(c.periodEnd)}</p></div>
           <div className="tile"><p className="label">Pago</p><p className="value"><Amount minor={statement.paidMinor} /></p>
             <p className="hint">Fecha {formatDate(c.closingDate)}</p></div>
@@ -326,6 +406,12 @@ export function Cards({ finance }: { finance: Finance }) {
             <p className="hint">Vence {formatDate(c.dueDate)}</p></div>
         </div>
 
+        {(statement.creditInMinor > 0 || statement.creditOutMinor > 0) && (
+          <p className="small preview-line" style={{ marginBottom: 12 }}>
+            {statement.creditInMinor > 0 && <>Crédito de {formatMinor(statement.creditInMinor)} vindo da fatura anterior. </>}
+            {statement.creditOutMinor > 0 && <>Sobra {formatMinor(statement.creditOutMinor)} de crédito para a próxima fatura.</>}
+          </p>
+        )}
         {statement.remainingMinor > 0 && statement.status !== 'aberta' && mode.kind === 'none' && (
           <p style={{ marginBottom: 12 }}>
             <button type="button" className="btn-primary" onClick={() => setMode({ kind: 'pay', statement })}>Pagar esta fatura</button>
@@ -346,10 +432,15 @@ export function Cards({ finance }: { finance: Finance }) {
                   <div className="meta">
                     <span>{formatDate(t.occurredAt)}</span>·<span>{catName(t.categoryId)}</span>
                     {t.installmentCount && <span className="pill">Parcela {t.installmentIndex}/{t.installmentCount}</span>}
+                    {t.refund && <span className="pill receita">Estorno</span>}
+                    {t.foreign && <span className="pill">{formatMinor(t.foreign.amountMinor, t.foreign.currency)}</span>}
                     {t.source === 'demo' && <span className="pill demo">Exemplo</span>}
                   </div>
                 </div>
-                <div className="side"><Amount minor={t.amountMinor} type="despesa" /></div>
+                <div className="side">
+                  <Amount minor={t.amountMinor} type="despesa" refund={t.refund} />
+                  {!t.refund && !card.archivedAt && <button type="button" className="btn-ghost btn-sm" aria-label={`Estornar ${t.description}`} onClick={() => setMode({ kind: 'refund', from: t })}>Estornar</button>}
+                </div>
               </li>
             ))}
           </ul>

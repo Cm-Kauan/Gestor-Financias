@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { formatDate, formatMonth, todayIso } from '../../domain/dates';
+import { formatMinor } from '../../domain/money';
 import { sortByDateDesc, summarizeMonth } from '../../domain/ledger';
 import { pendingOccurrences, type Occurrence } from '../../domain/recurrence';
 import type { Transaction, TransactionType, YearMonth } from '../../domain/types';
@@ -37,7 +38,9 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
   const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? 'Conta removida';
   const cardName = (id?: string) => data.cards.find((c) => c.id === id)?.name ?? 'Cartão removido';
   const where = (t: Transaction) =>
-    t.type === 'transferencia'
+    t.investmentMoveId && t.type === 'transferencia'
+      ? t.accountId ? `${accName(t.accountId)} → Investimentos` : `Investimentos → ${accName(t.toAccountId)}`
+      : t.type === 'transferencia'
       ? `${accName(t.accountId)} → ${t.toCardId ? cardName(t.toCardId) : accName(t.toAccountId)}`
       : `${catName(t.categoryId)} · ${t.cardId ? cardName(t.cardId) : accName(t.accountId)}`;
   const recName = (id?: string) => data.recurrences.find((r) => r.id === id) !== undefined;
@@ -50,7 +53,7 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
   const filtered = useMemo(() => {
     const q = norm(query.trim());
     return sortByDateDesc(
-      data.transactions.filter(
+      finance.transactions.filter(
         (t) =>
           t.occurredAt.startsWith(month) &&
           (!typeFilter || t.type === typeFilter) &&
@@ -122,7 +125,8 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
         <TransactionForm
           key={mode.tx.id}
           data={data}
-          title="Editar lançamento"
+          title={mode.tx.refund ? 'Editar estorno' : 'Editar lançamento'}
+          lockType={mode.tx.refund}
           submitLabel="Salvar alterações"
           initial={draftForEdit(data, mode.tx)}
           note={mode.tx.purchaseId
@@ -227,22 +231,27 @@ export function Transactions({ finance, month, setMonth }: { finance: Finance; m
                         <span>{where(t)}</span>
                         {t.installmentCount && <span className="pill">Parcela {t.installmentIndex}/{t.installmentCount}</span>}
                         {t.toCardId && <span className="pill transferencia">Pagamento de fatura</span>}
+                        {t.investmentMoveId && <span className="pill transferencia">Investimento</span>}
+                        {t.refund && <span className="pill receita">Estorno</span>}
+                        {t.foreign && <span className="pill">{formatMinor(t.foreign.amountMinor, t.foreign.currency)}</span>}
                         {t.recurrenceId && <span className="pill">↻ Recorrente</span>}
                         {t.source === 'demo' && <span className="pill demo">Exemplo</span>}
                         {t.status === 'em_revisao' && <span className="pill">Em revisão</span>}
                       </div>
                     </div>
                     <div className="side">
-                      <Amount minor={t.amountMinor} type={t.type} />
+                      <Amount minor={t.amountMinor} type={t.type} refund={t.refund} />
                       <div className="actions">
-                        {t.toCardId ? (
+                        {t.investmentMoveId ? (
+                          <a className="btn btn-ghost btn-sm" href="#/investimentos" aria-label={`Ver ${t.description} em Investimentos`}>Ver</a>
+                        ) : t.toCardId ? (
                           <a className="btn btn-ghost btn-sm" href="#/cartoes" aria-label={`Ver ${t.description} em Cartões`}>Ver</a>
                         ) : (
                           <button type="button" className="btn-ghost btn-sm" onClick={() => setMode({ kind: 'edit', tx: t })}
                             aria-label={`Editar ${t.description}`}>Editar</button>
                         )}
-                        <button type="button" className="btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => remove(t)}
-                          aria-label={`Excluir ${t.description}`}>Excluir</button>
+                        {!t.investmentMoveId && <button type="button" className="btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => remove(t)}
+                          aria-label={`Excluir ${t.description}`}>Excluir</button>}
                       </div>
                     </div>
                   </li>

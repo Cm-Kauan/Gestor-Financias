@@ -53,3 +53,34 @@ Cada decisão de arquitetura, dados, integração ou automação fica registrada
 - **Edição:** uma compra parcelada é editada e excluída como um todo (todas as parcelas, com desfazer). Mudar o dia de fechamento de um cartão não move compras antigas: cada parcela guarda a fatura em que caiu.
 - **Esquema:** v3 (lista `cards`); migração automática da v2.
 - **Fora do escopo por enquanto:** estorno/crédito na fatura, anuidade e juros/rotativo, compras em outra moeda (IOF), cartões adicionais.
+
+## D-008 — Estorno, anuidade e compra internacional
+
+- **Data:** 2026-12-19
+- **Pedido:** completar os três itens que a D-007 deixou fora do escopo.
+- **Estorno/crédito:** é uma despesa negativa (`refund`), não uma receita. Diminui a fatura em que cai, o limite usado e o gasto da categoria no mês do estorno. Em compra parcelada, o app sugere estornar o valor inteiro; se o banco estornar por parcela, ajuste o valor.
+- **Crédito que sobra:** passa para as próximas faturas até acabar. Dívida nunca é transportada: cada fatura continua devendo o que é dela.
+- **Anuidade:** valor, mês e parcelas ficam no cartão. No mês aparece um aviso para conferir e lançar ou pular (mesmo princípio da D-005); some depois de 3 meses. Nada é lançado sozinho.
+- **Compra internacional:** guarda moeda, valor original, cotação e IOF, e calcula o valor em reais. O valor final continua editável, porque o banco usa cotação própria. A cotação sugerida é a PTAX de venda; o IOF começa em 3,5% (Decreto 12.499/2025) e pode ser mudado.
+- **Fora do escopo:** juros/rotativo, cartões adicionais, moedas sem PTAX ou sem centavos (iene).
+
+## D-009 — Cotações automáticas e o que sai do aparelho
+
+- **Data:** 2026-12-19
+- **Decisão do usuário:** atualização automática para tudo. Substitui, só para cotações, o "nenhum dado sai do aparelho" da D-002.
+- **Fontes:** Banco Central para CDI (série SGS 12) e câmbio (PTAX), sem cadastro; brapi.dev (API v2) para ações, ETFs, BDRs e FIIs, com chave gratuita do próprio usuário.
+- **O que é enviado:** código do ativo, moeda ou período. Nunca quantidades, valores, contas ou nomes. A brapi fica sabendo quais ativos são consultados e, como todo site, o endereço IP.
+- **Chave:** fica no armazenamento do navegador, fora dos dados do app; não entra na cópia exportada nem no repositório, vai no cabeçalho (não na URL) e some em "Apagar todos os dados".
+- **Quando:** ao abrir Investimentos ou mudar a carteira, no máximo uma vez a cada 30 minutos por cotação (intervalo do plano gratuito), ou no botão Atualizar. Pode ser desligado em Configurações.
+- **Falha:** mantém o último valor com a data dele e diz o que falhou. Cotação com mais de 5 dias aparece como desatualizada.
+
+## D-010 — Regras de investimentos
+
+- **Data:** 2026-12-19
+- **Movimentações são a fonte:** posição, custo e resultado são sempre calculados a partir delas. Quantidades, preços e taxas são inteiros com 6 casas.
+- **Ações, FIIs e moeda:** custo médio, com taxas no custo. Venda acima do que havia na data é recusada. Desdobramento, grupamento e bonificação informam a nova quantidade total e não mudam o custo.
+- **CDI:** cada taxa diária publicada multiplica o saldo por (1 + taxa × % do CDI). É estimativa bruta, sem IR/IOF. Informar o saldo do banco substitui a estimativa a partir daquela data.
+- **Contas:** aporte e resgate são transferências (não são gasto nem receita); provento é receita. Esses lançamentos são derivados das movimentações e não são salvos, então não podem divergir. "Nenhuma conta" serve para o que já existia antes do app.
+- **Total:** sem cotação, conta pelo valor aplicado, com aviso; soma de datas diferentes aparece como aproximada.
+- **Esquema:** v4 (`investments`, `investmentMoves`, `market`); migração automática da v3.
+- **Fora do escopo:** imposto de renda, ativos no exterior, Tesouro IPCA+/prefixado calculado (use "Outro" e informe o saldo), importação da corretora.

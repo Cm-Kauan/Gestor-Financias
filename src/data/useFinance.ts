@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { planInstallments } from '../domain/cards';
 import { todayIso } from '../domain/dates';
+import { allTransactions, isUnitKind, oversold } from '../domain/investments';
 import { dueOccurrences, type Occurrence } from '../domain/recurrence';
-import type { Account, Category, CreditCard, FinanceData, Recurrence, Transaction, YearMonth } from '../domain/types';
+import type { Account, Category, CdiSeries, CreditCard, FinanceData, InvestmentAsset, InvestmentMove, Quote, Recurrence, Transaction, YearMonth } from '../domain/types';
 import { demoData, emptyData } from './seed';
 import { localStorageStore, type FinanceStore } from './storage';
 
@@ -13,8 +14,10 @@ import { localStorageStore, type FinanceStore } from './storage';
 export type TxDraft = Omit<
   Transaction,
   | 'id' | 'createdAt' | 'updatedAt' | 'source' | 'status' | 'currency' | 'recurrenceId' | 'recurrenceMonth'
-  | 'statementMonth' | 'purchaseId' | 'installmentIndex'
+  | 'statementMonth' | 'purchaseId' | 'installmentIndex' | 'annualFeeYear' | 'investmentMoveId'
 >;
+export type AssetInput = Omit<InvestmentAsset, 'id' | 'source'>;
+export type MoveInput = Omit<InvestmentMove, 'id' | 'source' | 'createdAt'>;
 export type AccountPatch = Partial<Pick<Account, 'name' | 'kind' | 'openingBalanceMinor' | 'archivedAt'>>;
 export type RecurrencePatch = Partial<Pick<Recurrence, 'amountMinor' | 'description' | 'dayOfMonth' | 'paused' | 'endMonth'>>;
 export type CardInput = Omit<CreditCard, 'id' | 'source'>;
@@ -34,6 +37,12 @@ type Action =
   | { type: 'updateRecurrence'; id: string; patch: RecurrencePatch }
   | { type: 'removeRecurrence'; id: string }
   | { type: 'skipOccurrence'; id: string; month: YearMonth }
+  | { type: 'addAsset'; asset: InvestmentAsset }
+  | { type: 'updateAsset'; id: string; patch: Partial<AssetInput> }
+  | { type: 'removeAsset'; id: string }
+  | { type: 'putMoves'; moves: InvestmentMove[]; asset?: InvestmentAsset }
+  | { type: 'removeMove'; id: string }
+  | { type: 'mergeMarket'; quotes: Record<string, Quote>; cdi?: CdiSeries }
   | { type: 'removeDemo' };
 
 function reducer(state: FinanceData, a: Action): FinanceData {
@@ -81,7 +90,31 @@ function reducer(state: FinanceData, a: Action): FinanceData {
           r.id === a.id && !r.skippedMonths.includes(a.month) ? { ...r, skippedMonths: [...r.skippedMonths, a.month] } : r,
         ),
       };
+    case 'addAsset':
+      return { ...state, investments: [...state.investments, a.asset] };
+    case 'updateAsset':
+      return { ...state, investments: state.investments.map((x) => (x.id === a.id ? { ...x, ...a.patch } : x)) };
+    case 'removeAsset':
+      return {
+        ...state,
+        investments: state.investments.filter((x) => x.id !== a.id),
+        investmentMoves: state.investmentMoves.filter((m) => m.assetId !== a.id),
+      };
+    case 'putMoves': {
+      const ids = new Set(a.moves.map((m) => m.id));
+      return {
+        ...state,
+        investments: a.asset ? [...state.investments.filter((x) => x.id !== a.asset!.id), a.asset] : state.investments,
+        investmentMoves: [...state.investmentMoves.filter((m) => !ids.has(m.id)), ...a.moves],
+      };
+    }
+    case 'removeMove':
+      return { ...state, investmentMoves: state.investmentMoves.filter((m) => m.id !== a.id) };
+    case 'mergeMarket':
+      return { ...state, market: { quotes: { ...state.market.quotes, ...a.quotes }, cdi: a.cdi ?? state.market.cdi } };
     case 'removeDemo': {
+      const investmentMoves = state.investmentMoves.filter((m) => m.source !== 'demo');
+      const usedAssets = new Set(investmentMoves.map((m) => m.assetId));
       const transactions = state.transactions.filter((t) => t.source !== 'demo');
       // Um cartão de exemplo que você já usou em lançamentos reais fica (vira seu).
       const used = new Set(transactions.flatMap((t) => [t.cardId, t.toCardId]).filter(Boolean));
@@ -92,6 +125,11 @@ function reducer(state: FinanceData, a: Action): FinanceData {
         cards: state.cards
           .filter((c) => c.source !== 'demo' || used.has(c.id))
           .map((c) => (c.source === 'demo' ? { ...c, source: 'manual' as const } : c)),
+        investmentMoves,
+        investments: state.investments
+          .filter((x) => x.source !== 'demo' || usedAssets.has(x.id))
+          .map((x) => (x.source === 'demo' ? { ...x, source: 'manual' as const } : x)),
+        market: { ...state.market, quotes: Object.fromEntries(Object.entries(state.market.quotes).filter(([, q]) => q.source !== 'demo')) },
       };
     }
   }
@@ -100,9 +138,9 @@ function reducer(state: FinanceData, a: Action): FinanceData {
 /** Mantém só os campos que fazem sentido para o tipo do lançamento. */
 function cleanDraft(d: TxDraft): TxDraft {
   const description = d.description.trim();
-  if (d.type === 'transferencia') return { ...d, description, categoryId: undefined, cardId: undefined, installmentCount: undefined };
+  if (d.type === 'transferencia') return { ...d, description, categoryId: undefined, cardId: undefined, installmentCount: undefined, refund: undefined, foreign: undefined };
   if (d.cardId) return { ...d, description, accountId: undefined, toAccountId: undefined, toCardId: undefined };
-  return { ...d, description, toAccountId: undefined, toCardId: undefined, cardId: undefined, installmentCount: undefined };
+  return { ...d, description, toAccountId: undefined, toCardId: undefined, cardId: undefined, installmentCount: undefined, refund: undefined, foreign: undefined };
 }
 
 function newId(): string {
@@ -161,6 +199,8 @@ export function draftForEdit(data: FinanceData, tx: Transaction): TxDraft {
     toCardId: first.toCardId,
     categoryId: first.categoryId,
     cardId: first.cardId,
+    refund: first.refund,
+    foreign: first.foreign,
     installmentCount: group.length,
   };
 }
@@ -195,12 +235,12 @@ export function useFinance(storeArg?: FinanceStore) {
     }
   }, [data, store]);
 
-  const addTransaction = useCallback((draft: TxDraft, opts?: { repeatMonthly?: boolean }) => {
+  const addTransaction = useCallback((draft: TxDraft, opts?: { repeatMonthly?: boolean; annualFeeYear?: number }) => {
     const cards = dataRef.current.cards;
     const clean = cleanDraft(draft);
     const single = (clean.installmentCount ?? 1) === 1;
     if (!opts?.repeatMonthly || !single) {
-      dispatch({ type: 'addTxs', txs: expand(clean, cards) });
+      dispatch({ type: 'addTxs', txs: expand(clean, cards, opts?.annualFeeYear ? { annualFeeYear: opts.annualFeeYear } : {}) });
       return;
     }
     const month = clean.occurredAt.slice(0, 7);
@@ -243,6 +283,7 @@ export function useFinance(storeArg?: FinanceStore) {
       createdAt: tx.createdAt,
       recurrenceId: tx.recurrenceId,
       recurrenceMonth: tx.recurrenceMonth,
+      annualFeeYear: tx.annualFeeYear,
     };
     dispatch({ type: 'replaceTxs', removeIds: group.map((t) => t.id), add: expand(clean, d.cards, keep, tx.purchaseId) });
   }, []);
@@ -307,6 +348,36 @@ export function useFinance(storeArg?: FinanceStore) {
   }, []);
   const updateCard = useCallback((id: string, patch: Partial<CardInput>) => dispatch({ type: 'updateCard', id, patch }), []);
 
+  const addAsset = useCallback((input: AssetInput) => {
+    const asset: InvestmentAsset = { ...input, name: input.name.trim(), id: newId(), source: 'manual' };
+    dispatch({ type: 'addAsset', asset });
+    return asset.id;
+  }, []);
+  const updateAsset = useCallback((id: string, patch: Partial<AssetInput>) => dispatch({ type: 'updateAsset', id, patch }), []);
+  /** Exclui o investimento e suas movimentações. Retorna como desfazer. */
+  const removeAsset = useCallback((id: string) => {
+    const d = dataRef.current;
+    const asset = d.investments.find((x) => x.id === id);
+    const moves = d.investmentMoves.filter((m) => m.assetId === id);
+    dispatch({ type: 'removeAsset', id });
+    return () => { if (asset) dispatch({ type: 'putMoves', moves, asset }); };
+  }, []);
+  const saveMove = useCallback((input: MoveInput, editing?: InvestmentMove) => {
+    const move: InvestmentMove = {
+      ...input, id: editing?.id ?? newId(), source: editing?.source ?? 'manual', createdAt: editing?.createdAt ?? new Date().toISOString(),
+    };
+    dispatch({ type: 'putMoves', moves: [move] });
+  }, []);
+  /** Retorna como desfazer, ou null se a exclusão deixaria vendas sem quantidade. */
+  const removeMove = useCallback((move: InvestmentMove): (() => void) | null => {
+    const d = dataRef.current;
+    const asset = d.investments.find((x) => x.id === move.assetId);
+    if (asset && isUnitKind(asset.kind) && oversold(d.investmentMoves.filter((m) => m.assetId === move.assetId && m.id !== move.id))) return null;
+    dispatch({ type: 'removeMove', id: move.id });
+    return () => dispatch({ type: 'putMoves', moves: [move] });
+  }, []);
+  const mergeMarket = useCallback((quotes: Record<string, Quote>, cdi?: CdiSeries) => dispatch({ type: 'mergeMarket', quotes, cdi }), []);
+
   const addCategory = useCallback((name: string, kind: Category['kind']) => {
     dispatch({ type: 'addCategory', category: { id: newId(), name: name.trim(), kind } });
   }, []);
@@ -330,13 +401,17 @@ export function useFinance(storeArg?: FinanceStore) {
   const loadDemo = useCallback(() => dispatch({ type: 'replace', data: demoData() }), []);
 
   const hasDemo = useMemo(
-    () => data.transactions.some((t) => t.source === 'demo') || data.recurrences.some((r) => r.source === 'demo') || data.cards.some((c) => c.source === 'demo'),
+    () => data.transactions.some((t) => t.source === 'demo') || data.recurrences.some((r) => r.source === 'demo') || data.cards.some((c) => c.source === 'demo')
+      || data.investments.some((x) => x.source === 'demo') || data.investmentMoves.some((m) => m.source === 'demo'),
     [data],
   );
+  /** Lançamentos + movimentações de investimentos que passaram por contas. */
+  const transactions = useMemo(() => allTransactions(data), [data]);
   const due = useMemo(() => dueOccurrences(data.recurrences, data.transactions, todayIso()), [data]);
 
   return {
     data,
+    transactions,
     hasDemo,
     due,
     loadError,
@@ -352,6 +427,12 @@ export function useFinance(storeArg?: FinanceStore) {
     payStatement,
     addCard,
     updateCard,
+    addAsset,
+    updateAsset,
+    removeAsset,
+    saveMove,
+    removeMove,
+    mergeMarket,
     addCategory,
     renameCategory,
     addAccount,

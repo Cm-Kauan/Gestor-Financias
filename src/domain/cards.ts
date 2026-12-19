@@ -1,4 +1,5 @@
 import { addDays, addMonthsClamped, dayInMonth, monthOf, shiftMonth } from './dates';
+import { effectiveMinor } from './ledger';
 import type { CreditCard, IsoDate, Transaction, YearMonth } from './types';
 
 /**
@@ -75,7 +76,12 @@ export interface Statement {
   cycle: CardCycle;
   items: Transaction[];
   payments: Transaction[];
+  /** Compras menos estornos desta fatura (pode ser negativo). */
   totalMinor: number;
+  /** Crédito que sobrou da fatura anterior e abate esta. */
+  creditInMinor: number;
+  /** Crédito que passa para a próxima fatura. */
+  creditOutMinor: number;
   paidMinor: number;
   /** Quanto falta pagar (nunca negativo). */
   remainingMinor: number;
@@ -85,6 +91,20 @@ export interface Statement {
 const isPurchase = (t: Transaction, cardId: string) => t.cardId === cardId && t.type === 'despesa' && t.status === 'confirmado';
 const isPayment = (t: Transaction, cardId: string) => t.toCardId === cardId && t.type === 'transferencia' && t.status === 'confirmado';
 
+/**
+ * Crédito acumulado até antes da fatura: estornos (ou pagamentos) que passaram do total.
+ * Só crédito é transportado; dívida fica na própria fatura.
+ */
+function creditBefore(cardId: string, month: YearMonth, txs: Transaction[]): number {
+  const net = new Map<YearMonth, number>();
+  for (const t of txs) {
+    if (!t.statementMonth || t.statementMonth >= month) continue;
+    const v = isPurchase(t, cardId) ? effectiveMinor(t) : isPayment(t, cardId) ? -t.amountMinor : 0;
+    if (v !== 0) net.set(t.statementMonth, (net.get(t.statementMonth) ?? 0) + v);
+  }
+  return [...net.keys()].sort().reduce((credit, m) => Math.max(0, credit - net.get(m)!), 0);
+}
+
 export function statementFor(card: CreditCard, month: YearMonth, txs: Transaction[], today: IsoDate): Statement {
   const cycle = cycleFor(card, month);
   const items = txs
@@ -92,19 +112,22 @@ export function statementFor(card: CreditCard, month: YearMonth, txs: Transactio
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || (a.installmentIndex ?? 0) - (b.installmentIndex ?? 0));
   const payments = txs.filter((t) => isPayment(t, card.id) && t.statementMonth === month)
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
-  const totalMinor = items.reduce((a, t) => a + t.amountMinor, 0);
+  const totalMinor = items.reduce((a, t) => a + effectiveMinor(t), 0);
+  const creditInMinor = creditBefore(card.id, month, txs);
   const paidMinor = payments.reduce((a, t) => a + t.amountMinor, 0);
-  const remainingMinor = Math.max(0, totalMinor - paidMinor);
+  const dueMinor = totalMinor - creditInMinor - paidMinor;
+  const remainingMinor = Math.max(0, dueMinor);
+  const creditOutMinor = Math.max(0, -dueMinor);
 
   let status: StatementStatus;
   if (today < cycle.closingDate) status = 'aberta';
-  else if (totalMinor === 0) status = 'sem_gastos';
+  else if (items.length === 0) status = 'sem_gastos';
   else if (remainingMinor === 0) status = 'paga';
   else if (today > cycle.dueDate) status = 'vencida';
   else if (paidMinor > 0) status = 'parcial';
   else status = 'fechada';
 
-  return { card, cycle, items, payments, totalMinor, paidMinor, remainingMinor, status };
+  return { card, cycle, items, payments, totalMinor, creditInMinor, creditOutMinor, paidMinor, remainingMinor, status };
 }
 
 export const statusLabel: Record<StatementStatus, string> = {
@@ -120,7 +143,7 @@ export const statusLabel: Record<StatementStatus, string> = {
 export function cardUsage(card: CreditCard, txs: Transaction[]): { usedMinor: number; availableMinor?: number } {
   let used = 0;
   for (const t of txs) {
-    if (isPurchase(t, card.id)) used += t.amountMinor;
+    if (isPurchase(t, card.id)) used += effectiveMinor(t);
     else if (isPayment(t, card.id)) used -= t.amountMinor;
   }
   return {
@@ -154,7 +177,23 @@ export function upcomingStatements(card: CreditCard, txs: Transaction[], today: 
   const open = openStatementMonth(card, today);
   return Array.from({ length: count }, (_, i) => {
     const month = shiftMonth(open, i + 1);
-    const totalMinor = txs.filter((t) => isPurchase(t, card.id) && t.statementMonth === month).reduce((a, t) => a + t.amountMinor, 0);
+    const totalMinor = txs.filter((t) => isPurchase(t, card.id) && t.statementMonth === month).reduce((a, t) => a + effectiveMinor(t), 0);
     return { month, totalMinor, dueDate: cycleFor(card, month).dueDate };
   }).filter((s) => s.totalMinor > 0);
+}
+
+/**
+ * Anuidade esperando confirmação: ano da cobrança mais recente, se ocorreu há no máximo 3 meses
+ * e ainda não foi lançada nem pulada.
+ */
+export function annualFeeDue(card: CreditCard, txs: Transaction[], today: IsoDate): number | null {
+  const fee = card.annualFee;
+  if (!fee || card.archivedAt) return null;
+  const current = monthOf(today);
+  const mm = String(fee.month).padStart(2, '0');
+  let year = Number(current.slice(0, 4));
+  if (`${year}-${mm}` > current) year -= 1;
+  if (`${year}-${mm}` < shiftMonth(current, -3)) return null;
+  if (fee.skippedYears.includes(year) || txs.some((t) => t.cardId === card.id && t.annualFeeYear === year)) return null;
+  return year;
 }

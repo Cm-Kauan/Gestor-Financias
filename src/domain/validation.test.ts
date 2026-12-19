@@ -8,6 +8,9 @@ const data: FinanceData = {
   transactions: [],
   recurrences: [],
   cards: [{ id: 'nu', name: 'Nubank', closingDay: 3, dueDay: 10, source: 'manual' }],
+  investments: [],
+  investmentMoves: [],
+  market: { quotes: {}, cdi: null },
 };
 type Draft = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>;
 const base: Draft = {

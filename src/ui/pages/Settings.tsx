@@ -4,6 +4,7 @@ import { parseSignedMoneyToMinor, signedMinorToInput } from '../../domain/money'
 import type { AccountKind, CategoryKind, FinanceData } from '../../domain/types';
 import { exportJson, parseBackup } from '../../data/backup';
 import type { Finance } from '../../data/useFinance';
+import { clearMarketPrefs, loadMarketPrefs, saveMarketPrefs, type MarketPrefs } from '../../data/useMarket';
 import { Signed } from '../components/Amount';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useToast } from '../components/Toast';
@@ -23,7 +24,7 @@ function AccountsSection({ finance }: { finance: Finance }) {
   const [opening, setOpening] = useState('');
   const [formError, setFormError] = useState<{ field: 'name' | 'opening'; msg: string } | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
-  const balances = accountBalances(data.accounts, data.transactions);
+  const balances = accountBalances(data.accounts, finance.transactions);
   const activeCount = data.accounts.filter((a) => !a.archivedAt).length;
 
   function add(e: FormEvent) {
@@ -121,7 +122,51 @@ function AccountsSection({ finance }: { finance: Finance }) {
   );
 }
 
-function DataSection({ finance }: { finance: Finance }) {
+function QuotesSection() {
+  const toast = useToast();
+  const [prefs, setPrefs] = useState(loadMarketPrefs);
+  const [token, setToken] = useState('');
+  function save(next: MarketPrefs, msg: string) {
+    if (!saveMarketPrefs(next)) { toast({ text: 'O navegador não deixou salvar esta preferência.' }); return; }
+    setPrefs(next);
+    toast({ text: msg });
+  }
+  return (
+    <section className="card" aria-labelledby="st-quotes">
+      <header><h2 id="st-quotes">Cotações</h2></header>
+      <p className="muted" style={{ marginBottom: 12 }}>
+        CDI e câmbio vêm do Banco Central, sem cadastro. Ações e FIIs vêm da brapi.dev, que pede uma chave gratuita
+        (<a href="https://brapi.dev/dashboard" target="_blank" rel="noreferrer">criar a chave</a>).
+        O app envia só o código do ativo, a moeda ou o período. A brapi fica sabendo quais ativos você consulta, mas não quantos tem.
+      </p>
+      <div className="check-row" style={{ marginBottom: 14 }}>
+        <input type="checkbox" id="qt-auto" checked={prefs.auto}
+          onChange={(e) => save({ ...prefs, auto: e.target.checked }, e.target.checked ? 'Atualização automática ligada.' : 'Atualização automática desligada.')} />
+        <label htmlFor="qt-auto" style={{ margin: 0 }}>Atualizar sozinho ao abrir Investimentos</label>
+      </div>
+      <form className="form-grid" noValidate onSubmit={(e) => {
+        e.preventDefault();
+        const t = token.trim();
+        if (!/^[\x21-\x7e]+$/.test(t)) { toast({ text: 'Cole a chave da brapi, sem espaços.' }); return; }
+        save({ ...prefs, brapiToken: t }, 'Chave salva neste navegador.');
+        setToken('');
+      }}>
+        <div>
+          <label htmlFor="qt-token">Chave da brapi {prefs.brapiToken ? '(já há uma salva)' : '(nenhuma salva)'}</label>
+          <input id="qt-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)}
+            placeholder={prefs.brapiToken ? 'Cole outra para trocar' : 'Cole a chave aqui'} />
+          <p className="small muted" style={{ marginTop: 4 }}>Fica só neste navegador e não vai na cópia exportada.</p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="submit" className="btn-primary">Salvar chave</button>
+          {prefs.brapiToken && <button type="button" className="btn-secondary" onClick={() => save({ ...prefs, brapiToken: null }, 'Chave removida.')}>Remover chave</button>}
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function DataSection({ finance, onReset }: { finance: Finance; onReset: () => void }) {
   const { data } = finance;
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -150,13 +195,13 @@ function DataSection({ finance }: { finance: Finance }) {
     setPending({ data: result.data, exportedAt: result.exportedAt, fileName: file.name });
   }
 
-  const count = (d: FinanceData) => `${d.transactions.length} lançamentos, ${d.accounts.length} contas, ${d.categories.length} categorias, ${d.recurrences.length} recorrências`;
+  const count = (d: FinanceData) => `${d.transactions.length} lançamentos, ${d.accounts.length} contas, ${d.categories.length} categorias, ${d.recurrences.length} recorrências, ${d.cards.length} cartões, ${d.investments.length} investimentos`;
 
   return (
     <section className="card" aria-labelledby="st-data">
       <header><h2 id="st-data">Seus dados</h2></header>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Tudo fica salvo só neste navegador, neste aparelho. Nada é enviado para servidores.
+        Tudo fica salvo só neste navegador, neste aparelho. Só a consulta de cotações usa a internet, e ela não leva seus valores.
         Limpar os dados do navegador apaga os lançamentos — exporte uma cópia de vez em quando.
       </p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -173,7 +218,7 @@ function DataSection({ finance }: { finance: Finance }) {
             Carregar dados de exemplo
           </button>
         )}
-        <ConfirmButton confirmLabel="Confirmar: apagar tudo" onConfirm={() => { finance.resetAll(); toast({ text: 'Todos os dados foram apagados.' }); }}>
+        <ConfirmButton confirmLabel="Confirmar: apagar tudo" onConfirm={() => { finance.resetAll(); clearMarketPrefs(); onReset(); toast({ text: 'Todos os dados foram apagados.' }); }}>
           Apagar todos os dados
         </ConfirmButton>
       </div>
@@ -274,12 +319,14 @@ function CategoriesSection({ finance }: { finance: Finance }) {
 }
 
 export function Settings({ finance }: { finance: Finance }) {
+  const [resets, setResets] = useState(0);
   return (
     <>
       <div className="page-header"><h1>Configurações</h1></div>
       <AccountsSection finance={finance} />
       <CategoriesSection finance={finance} />
-      <DataSection finance={finance} />
+      <QuotesSection key={resets} />
+      <DataSection finance={finance} onReset={() => setResets((n) => n + 1)} />
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { openStatementMonth, statementFor, statementToPay } from '../../domain/cards';
+import { portfolio } from '../../domain/investments';
+import { annualFeeDue, openStatementMonth, statementFor, statementToPay } from '../../domain/cards';
 import { formatDate, formatMonthShort, todayIso } from '../../domain/dates';
 import { accountBalances, sortByDateDesc, summarizeMonth } from '../../domain/ledger';
 import type { YearMonth } from '../../domain/types';
@@ -13,11 +14,14 @@ const plural = (n: number) => `${n} lançamento${n === 1 ? '' : 's'}`;
 
 export function Overview({ finance, month, setMonth }: { finance: Finance; month: YearMonth; setMonth: (m: YearMonth) => void }) {
   const { data } = finance;
-  const s = useMemo(() => summarizeMonth(data.transactions, month), [data.transactions, month]);
-  const balances = useMemo(() => accountBalances(data.accounts, data.transactions), [data]);
+  const txs = finance.transactions;
+  const s = useMemo(() => summarizeMonth(txs, month), [txs, month]);
+  const balances = useMemo(() => accountBalances(data.accounts, txs), [data.accounts, txs]);
+  const inv = useMemo(() => portfolio(data, todayIso()), [data]);
+  const invOpen = inv.positions.filter((p) => p.open).length;
   const recent = useMemo(
-    () => sortByDateDesc(data.transactions.filter((t) => t.occurredAt.startsWith(month))).slice(0, 5),
-    [data.transactions, month],
+    () => sortByDateDesc(txs.filter((t) => t.occurredAt.startsWith(month))).slice(0, 5),
+    [txs, month],
   );
   const catName = (id?: string) => data.categories.find((c) => c.id === id)?.name;
   const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name;
@@ -99,12 +103,35 @@ export function Overview({ finance, month, setMonth }: { finance: Finance; month
                 <Amount minor={s.cardPaymentMinor} /> em pagamentos de fatura neste mês (não contam como saída: as compras já contaram).
               </p>
             )}
+            {s.investedMinor !== 0 && (
+              <p className="small muted" style={{ marginTop: 10 }}>
+                <Amount minor={Math.abs(s.investedMinor)} /> {s.investedMinor > 0 ? 'a mais em aportes do que em resgates' : 'a mais em resgates do que em aportes'} de investimentos neste mês (não contam como saída nem entrada).
+              </p>
+            )}
             {s.transferMinor > 0 && (
               <p className="small muted" style={{ marginTop: 10 }}>
                 <Amount minor={s.transferMinor} /> transferidos entre contas neste mês (não contam como saída).
               </p>
             )}
           </section>
+
+          {invOpen > 0 && (
+            <section className="card" aria-labelledby="ov-inv">
+              <header>
+                <h2 id="ov-inv">Investimentos</h2>
+                <a className="small" href="#/investimentos">Ver detalhes</a>
+              </header>
+              <dl className="kv">
+                <dt>Valor atual <span className="small muted">({invOpen} {invOpen === 1 ? 'posição' : 'posições'}, estimativa)</span></dt>
+                <dd><Amount minor={inv.totalMinor} /></dd>
+                <dt>Resultado em aberto</dt>
+                <dd><Signed minor={inv.totalMinor - inv.costMinor} /></dd>
+              </dl>
+              <p className="small muted" style={{ marginTop: 10 }}>
+                {inv.unpriced > 0 ? `${inv.unpriced} sem cotação, contando pelo valor aplicado. ` : ''}Com as últimas cotações guardadas; a atualização acontece na área Investimentos.
+              </p>
+            </section>
+          )}
 
           {data.cards.some((c) => !c.archivedAt) && (
             <section className="card" aria-labelledby="ov-cards">
@@ -130,8 +157,11 @@ export function Overview({ finance, month, setMonth }: { finance: Finance; month
                         ) : (
                           <div className="small" style={{ color: 'var(--success)' }}><span aria-hidden="true">✓ </span>Nenhuma fatura fechada a pagar</div>
                         )}
+                        {annualFeeDue(c, data.transactions, today) !== null && (
+                          <div className="small muted">Anuidade esperando confirmação em <a href="#/cartoes">Cartões</a></div>
+                        )}
                       </div>
-                      <Amount minor={open.totalMinor} />
+                      <Amount minor={open.remainingMinor} />
                     </li>
                   );
                 })}
@@ -154,10 +184,10 @@ export function Overview({ finance, month, setMonth }: { finance: Finance; month
                       <div className="desc">{t.description}</div>
                       <div className="meta">
                         <span>{formatDate(t.occurredAt)}</span>·
-                        <span>{t.type === 'transferencia' ? `${accName(t.accountId)} → ${t.toCardId ? cardName(t.toCardId) : accName(t.toAccountId)}` : t.cardId ? `${catName(t.categoryId)} · ${cardName(t.cardId)}` : catName(t.categoryId)}</span>
+                        <span>{t.investmentMoveId ? 'Investimentos' : t.type === 'transferencia' ? `${accName(t.accountId)} → ${t.toCardId ? cardName(t.toCardId) : accName(t.toAccountId)}` : t.cardId ? `${catName(t.categoryId)} · ${cardName(t.cardId)}` : catName(t.categoryId)}</span>
                       </div>
                     </div>
-                    <div className="side"><Amount minor={t.amountMinor} type={t.type} /></div>
+                    <div className="side"><Amount minor={t.amountMinor} type={t.type} refund={t.refund} /></div>
                   </li>
                 ))}
               </ul>

@@ -11,7 +11,7 @@ export interface FinanceStore {
   clear(): void;
 }
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 const KEY = 'controle-financeiro';
 
 interface Envelope {
@@ -32,6 +32,8 @@ const migrations: Record<number, (d: Loose) => Loose> = {
   }),
   // v2 -> v3: cartões de crédito.
   2: (d) => ({ ...d, cards: [] }),
+  // v3 -> v4: investimentos e cotações (os campos novos de cartão são opcionais).
+  3: (d) => ({ ...d, investments: [], investmentMoves: [], market: { quotes: {}, cdi: null } }),
 };
 
 export function migrate(env: { schemaVersion: number; data: unknown }): FinanceData {
